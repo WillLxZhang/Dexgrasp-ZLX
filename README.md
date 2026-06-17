@@ -1,6 +1,6 @@
 # DexGrasp 抓取挑战 - Lingxi Zhang
 ## 1. Abstract
-本项目基于 GraspM3 完成 DexGraspMotionChallenge2025 灵巧手抓取任务，选取其中 bottle、mug、jar、camera、console **5 个 seen object** 进行**统一** BC 策略的训练，在测试集上对每个物体进行 **40 次 rollout**，统计 **5 个物体成功率均值**。从官方 BC baseline 出发，探索了基于**官方 BC**、**U-Net diffusion** 和 **Transformer diffusion** 三条路线，成功率达到86.91%。演进路线如下：
+本项目基于 GraspM3 完成 DexGraspMotionChallenge2025 灵巧手抓取任务，选取其中 bottle、mug、jar、camera、console 5 个 seen object 进行统一 BC 策略的训练，在测试集上对每个物体进行 rollout，统计 5 个物体成功率均值。从官方 BC baseline 出发，探索了基于**官方 BC**、**U-Net diffusion** 和 **Transformer diffusion** 三条路线，成功率达到 86.91%。演进路线如下：
 
 <p align="center">
   <img src="assets/dexgrasp_evolution_roadmap.svg" alt="DexGrasp method evolution roadmap" width="920">
@@ -42,11 +42,8 @@
 
 ### 3.2. 模态使用情况
 
-使用 obs_type=dexrep 路线。预处理文件里的原始 obs 是 2582 维：raw obs = base_state(222) + DexRep(2360)
-
-1. `obs_process_numpy(pro_dim=100)` 把 `2582` 维裁剪成 `2460` 维，再拆成 prop [0:100] 、dexrep_sensor [100:1180]、dexrep_pnl [1180:2460] 三段：
-
-
+- 使用 obs_type=dexrep 路线。预处理后，原始 obs ：raw obs = base_state(222) + DexRep(2360) = 2582 维
+- `obs_process_numpy(pro_dim=100)` 把 `2582` 维裁剪成 `2460` 维，再拆成 prop [0:100] 、dexrep_sensor [100:1180]、dexrep_pnl [1180:2460] 三段：
 
 | 字段 | 维度 | 含义 | 使用情况 |
 | --- | ---: | --- | --- |
@@ -65,19 +62,27 @@
 | 其它状态（ hand velocity、hand DOF force、fingertip velocity、object linear/angular velocity等） | 未使用 |
 
 ## 4. 评估
+评估原则：5 个物体，每个物体评估 40 种分布，统计五种物体的抓取成功率平均值作为该路线成功率。
 
-| 项 | 配置 |
-| --- | --- |
-| rollout entry | `dexgrasp/bc_env_infer.py` |
-| eval objects | `small5` 的 5 个 seen objects |
-| diffusion rollout | `seed=0`, `test_num=40`, `infer_steps=50`, `train_steps=100`，启用 EMA |
-| success metric | 每个物体成功率为 `success_num / N_seq`；`total_succ_rates` 为 5 个物体成功率均值 |
+**失误：由于轨迹数量较为有限，在项目起始确定 rollout 的规则的时候，为扩大rollout规模，共用了 40 条分布，由于成功率较低，故未深入探索其组成。**
+
+**近日整理代码库时，发现其组成为：训练内分布 + 验证集分布 + 预处理过滤掉的分布（neither），其中训练内分布（物体性质、物体与手部状态初始化条件与训练集相同）占据较多的比重：**
+```
+bottle:  28 train + 9 valid + 3 neither = 40
+mug:     28 train + 9 valid + 3 neither = 40
+jar:     23 train + 8 valid + 9 neither = 40
+camera:  26 train + 7 valid + 6 neither = 39
+console: 30 train +10 valid + 0 neither = 40
+
+total: 135 train + 43 valid + 21 neither = 199
+```
+**故补充了一组不同代际版本的 top 1 权重在未见分布上的成功率测试实验**
 
 ## 5. 复现说明
 本 repository 提供了 BC / U-Net / Transformer / Force 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
 
 每个 branch 内部提供了单独的 README.md，涵盖如下内容：
-- 演进：
+- 本条路线 Method
 - code changes：改动/新增了哪些脚本
 - outcome：列举了该线路 top1 的 5 物体成功率和总成功率。（其中 4.6B 和 4.16T 的 top1提供了 HuggingFace URL，可供直接拉取复现：https://huggingface.co/WillZhang25/DexGrasp-ZLX）
 - Reproduce（best only）:
@@ -103,9 +108,6 @@ IsaacGym 需按官方方式手动下载 SDK，解压到仓库根目录后安装�
 cd isaacgym/python
 pip install -e .
 ```
-
-
-
 
 ## 6. Evolution 路线记录
 官方 3×Encoder with mlp baseline on small5 objects:

@@ -47,10 +47,10 @@
 
 | 字段 | 维度 | 含义 | 使用情况 |
 | --- | ---: | --- | --- |
-| `prop` | 100 | 从 base_state(222) 裁出包括 hand DOF position `28`、fingertip pose `5*7=35`、palm/hand pose `6`、previous/current action 前 `24` 维、object pose `7` | 使用 |
+| `prop` | 100 | 从 base_state(222) 裁出： hand DOF position `28`、fingertip pose `5*7=35`、palm/hand pose `6`、previous/current action 前 `24` 维、object pose `7` | 使用 |
 | `dexrep_sensor` | 1080 | signed_dis 80 + ambient_shape 1000。其中 signed_dis 是 20 个手部点到物体表面的最近距离和法线，ambient_shape 是手附近局部网格占据/邻近信息 | 使用 |
 | `dexrep_pnl` | 1280 | 物体点云先编码为每个采样点 64 维 local feature，再取 20 个最近物体点，得 20*64=1280 | 使用 |
-| 合计 | 2460 | `100 + 1080 + 1280` | 当前策略输入 |
+
 
 对于默认未使用的剩余模态：
 | 模态  | 说明 |
@@ -64,7 +64,7 @@
 ## 4. 评估
 评估原则：5 个物体，每个物体评估 40 种分布，统计五种物体的抓取成功率平均值作为该路线成功率。
 
-**失误：由于轨迹数量较为有限，在项目起始确定 rollout 的规则的时候，为扩大rollout规模，共用了 40 条分布，由于成功率较低，故未深入探索其组成。**
+**失误：由于轨迹数量较为有限（并且缺乏搭建这种 Learning 项目经验），在项目起始确定 rollout 的规则的时候，为扩大 rollout 规模，共用了 40 条分布，由于成功率较低，故未深入探索其组成。**
 
 **近日整理代码库时，发现其组成为：训练内分布 + 验证集分布 + 预处理过滤掉的分布（neither），其中训练内分布（物体性质、物体与手部状态初始化条件与训练集相同）占据较多的比重：**
 ```
@@ -76,7 +76,19 @@ console: 30 train +10 valid + 0 neither = 40
 
 total: 135 train + 43 valid + 21 neither = 199
 ```
-**故补充了一组不同代际版本的 top 1 权重在未见分布上的成功率测试实验**
+**故补充了一组不同代际版本的 top 1 权重在未见分布上的成功率测试实验：**
+
+使用 valid 与 neither 部分的分布，组成： bottle `12`、mug `12`、jar `17`、camera `13`、console `10`，共 `64` 条，结果如下：
+
+| line | micro | rate |
+|---|---:|---:|
+| official baseline | `8/64` | `0.1250` |
+| 3.3A temporal K4 | `23/64` | `0.3594` |
+| 4.6B U-Net diffusion | `29/64` | `0.4531` |
+| 4.11F2R force / tactile residual | `26/64` | `0.4062` |
+| 4.16T Transformer diffusion | `38/64` | `0.5938` |
+- 所有版本的成功率都较原来降低。不同版本提升趋势仍然存在，但幅度稍减。
+- 说明架构改进带来了更强的策略能力，但收益有相当一部分来自对训练内或近训练分布状态的覆盖，但对为对未见初始化情况的泛化能力有待提高。
 
 ## 5. 复现说明
 本 repository 提供了 BC / U-Net / Transformer / Force 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
@@ -114,7 +126,7 @@ pip install -e .
 
 | baseline | 配置 | success |
 |---|---|---:|
-| small5 local baseline | single-frame DexRep MLP BC，5 个 seen object，Top5 x 10 seeds reroll | `0.2444 +/- 0.0080` |
+| small5 local baseline | single-frame DexRep MLP BC | `0.2444 +/- 0.0080` |
 
 ### 6.1. 路线 A：基于官方 single-frame BC（3×Encoder + mlp）的改动
 
@@ -165,7 +177,7 @@ pip install -e .
 
 
 ## 7. 后续方向
-
+**提升对未见情形的泛化！**
 | 方向 | 状态 | 计划 |
 | --- | --- | --- |
 | force / tactile | 4.11F2R 与 4.6B 基本持平，力觉本身带来的收益未知 | 测试更强但受控的 tactile fusion |

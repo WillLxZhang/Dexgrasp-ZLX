@@ -1,23 +1,24 @@
-# DexGrasp U-Net Branch
+# DexGrasp U-Net 分支
 
-This branch contains the U-Net diffusion line, centered on `4.6B DPUnet H16 DDPM epsilon wide k5`.
+本分支对应 U-Net diffusion 路线，核心版本是 `4.6B DPUnet H16 DDPM epsilon wide k5`。
 
-## Method
+## 方法
 
-Compared with the official single-frame DexRep BC baseline, this branch uses:
+相对官方 single-frame DexRep BC baseline，本分支主要改动为：
 
-- `DexRepDiffusionChunkPolicy`
-- observation history `K=8`
-- action chunk horizon `H=16`
-- DDPM scheduler with epsilon prediction
-- 1D U-Net denoiser with down dims `256,512,1024`
-- temporal convolution kernel size `5`
-- action normalizer `limits`
-- EMA for evaluation
+- 使用 `DexRepDiffusionChunkPolicy`
+- 使用观测历史窗口 `K=8`
+- 预测未来动作 chunk，horizon 为 `H=16`
+- diffusion scheduler 使用 DDPM
+- diffusion 目标为 epsilon prediction
+- denoiser 使用 1D U-Net，通道宽度为 `256,512,1024`
+- temporal convolution kernel size 从 3 扩大到 `5`
+- action normalizer 使用 `limits`
+- eval 时使用 EMA 权重
 
-## Code Changes
+## 核心代码改动
 
-Core files:
+主要涉及以下文件：
 
 - `ActionDiffusion/bc/model/policy/diffusion_h4.py`
 - `ActionDiffusion/bc/model/policy/lhm_policy.py`
@@ -26,23 +27,23 @@ Core files:
 - `dexgrasp/bc_env_infer.py`
 - `dexgrasp/utils/test_env.py`
 
-## Outcome
+## 结果
 
-4.6B original top1:
+4.6B 原始 top1：
 
-- checkpoint: `epoch=2999-step=108000.ckpt`
-- mean success: `0.7834615384615385`
-- per-object success: bottle `0.875`, mug `0.75`, jar `0.75`, camera `0.6923076923076923`, console `0.85`
+- checkpoint：`epoch=2999-step=108000.ckpt`
+- mean success：`0.7834615384615385`
+- per-object success：bottle `0.875`，mug `0.75`，jar `0.75`，camera `0.6923076923076923`，console `0.85`
 
-4.6B repro-late top1 selected for release:
+最终建议发布的 4.6B repro-late top1：
 
-- checkpoint: `epoch=3199-step=115200.ckpt`
-- mean success: `0.7838461538461539`
-- checkpoint is not committed to Git; it should be downloaded from HuggingFace into `ActionDiffusion/bc/saved_models/...`.
+- checkpoint：`epoch=3199-step=115200.ckpt`
+- mean success：`0.7838461538461539`
+- checkpoint 不提交到 Git；需要从 HuggingFace 下载后放入 `ActionDiffusion/bc/saved_models/...`
 
-## Train
+## 训练
 
-Run from this branch root:
+从本分支根目录进入 `dexgrasp` 后运行：
 
 ```bash
 cd dexgrasp
@@ -85,15 +86,15 @@ export DEXGRASP_TEST_DATA_DIR=dataset_subsets/small5_preproc/valid
 python train_bc_lighting_dexrep.py
 ```
 
-## Eval
+## 评估
 
-Place the checkpoint under:
+先将 checkpoint 放到以下位置：
 
 ```text
 ActionDiffusion/bc/saved_models/1obj_seq2000_DexRep_pro100_start_uniform_vis_action_dsam_mod_4.6B_repro_top5_late_wide_k5_small5_e3200/epoch=3199-step=115200.ckpt
 ```
 
-Then run:
+然后运行：
 
 ```bash
 cd dexgrasp
@@ -143,8 +144,8 @@ python bc_env_infer.py \
   --headless
 ```
 
-## Notes
+## 说明
 
-- `ActionDiffusion/bc/saved_models/` is intentionally ignored by Git.
-- Full external dependencies such as IsaacGym, PyTorch3D, TorchSDF, and pytorch_kinematics are not vendored in this branch.
-- The main branch contains the overall method evolution and visual artifacts.
+- `ActionDiffusion/bc/saved_models/` 已被 Git ignore，checkpoint 不进入 Git。
+- IsaacGym、PyTorch3D、TorchSDF、pytorch_kinematics 等外部依赖不随本分支提交。
+- `main` 分支负责整体方法演化和可视化结果；本分支只负责 U-Net 路线代码和复现命令。

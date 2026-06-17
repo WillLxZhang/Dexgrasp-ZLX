@@ -13,7 +13,7 @@
 | 成功 | [seq10](media/videos/4_16T_1199/bottle_success_seq10.mp4) | [seq2](media/videos/4_16T_1199/mug_success_seq2.mp4) | [seq9](media/videos/4_16T_1199/jar_success_seq9.mp4) | [seq31](media/videos/4_16T_1199/camera_success_seq31.mp4) | [seq39](media/videos/4_16T_1199/console_success_seq39.mp4) |
 | 失败 | [seq18](media/videos/4_16T_1199/bottle_failure_seq18.mp4) | [seq20](media/videos/4_16T_1199/mug_failure_seq20.mp4) | [seq38](media/videos/4_16T_1199/jar_failure_seq38.mp4) | [seq6](media/videos/4_16T_1199/camera_failure_seq6.mp4) | [seq6](media/videos/4_16T_1199/console_failure_seq6.mp4) |
 
-失败形式统计：
+**失败形式统计**：
 
 | 物体| 失败形式 | 描述 |
 | --- | --- | --- |
@@ -26,42 +26,7 @@
 - 失败主要集中在接触前阶段：多数失败视频中手的到达姿态或相对位置有偏差，导致没有形成有效接触与包覆，物体停留在桌面附近
 - 少数情况下短暂触发成功信号，但接触过程不稳定，物体被带偏或弹出，未能保持稳定抓取、抬升。
 
-## 3. 数据集与模态使用
-
-### 3.1. 数据集预处理
-预处理后记录：train 原始 `150` 条，成功保存 `135` 条；valid 原始 `49` 条，成功保存 `43` 条。预处理后各物体成功轨迹数并不均衡，这可以解释部分 jar 早期成功率偏低：
-
-| object | train success traj | valid success traj |
-|---|---:|---:|
-| bottle | 28 | 9 |
-| mug | 28 | 9 |
-| jar | 23 | 8 |
-| camera | 26 | 7 |
-| console | 30 | 10 |
-
-
-### 3.2. 模态使用情况
-
-- 使用 obs_type=dexrep 路线。预处理后，原始 obs ：raw obs = base_state(222) + DexRep(2360) = 2582 维
-- `obs_process_numpy(pro_dim=100)` 把 `2582` 维裁剪成 `2460` 维，再拆成 prop [0:100] 、dexrep_sensor [100:1180]、dexrep_pnl [1180:2460] 三段：
-
-| 字段 | 维度 | 含义 | 使用情况 |
-| --- | ---: | --- | --- |
-| `prop` | 100 | 从 base_state(222) 裁出： hand DOF position `28`、fingertip pose `5*7=35`、palm/hand pose `6`、previous/current action 前 `24` 维、object pose `7` | 使用 |
-| `dexrep_sensor` | 1080 | signed_dis 80 + ambient_shape 1000。其中 signed_dis 是 20 个手部点到物体表面的最近距离和法线，ambient_shape 是手附近局部网格占据/邻近信息 | 使用 |
-| `dexrep_pnl` | 1280 | 物体点云先编码为每个采样点 64 维 local feature，再取 20 个最近物体点，得 20*64=1280 | 使用 |
-
-
-对于默认未使用的剩余模态：
-| 模态  | 说明 |
-| --- | --- |
-| force / tactile | base_state(222) 里 fingertip force/torque 5*6=30 维，在 4.11F2R 版本做了探索 |
-| RGB / depth | 未使用 |
-| point cloud / DP3 | 未尝试 dp3 路线 |
-| h2o | 未尝试 h2o 路线 |
-| 其它状态（ hand velocity、hand DOF force、fingertip velocity、object linear/angular velocity等） | 未使用 |
-
-## 4. 评估
+## 3. 评估
 评估原则：5 个物体，每个物体评估 40 种分布，统计五种物体的抓取成功率平均值作为该路线成功率。
 
 **失误：由于轨迹数量较为有限（并且缺乏搭建这种 Learning 项目经验），在项目起始确定 rollout 的规则的时候，为扩大 rollout 规模，共用了 40 条分布，由于成功率较低，故未深入探索其组成。**
@@ -89,6 +54,41 @@ total: 135 train + 43 valid + 21 neither = 199
 | 4.16T Transformer diffusion | `38/64` | `0.5938` |
 - 所有版本的成功率都较原来降低。不同版本提升趋势仍然存在，但幅度稍减。
 - 说明架构改进带来了更强的策略能力，但收益有相当一部分来自对训练内或近训练分布状态的覆盖，但对为对未见初始化情况的泛化能力有待提高。
+
+## 4. 数据集与模态使用
+
+### 4.1. 数据集预处理
+预处理后记录：train 原始 `150` 条，成功保存 `135` 条；valid 原始 `49` 条，成功保存 `43` 条。预处理后各物体成功轨迹数并不均衡，这可以解释部分 jar 早期成功率偏低：
+
+| object | train success traj | valid success traj |
+|---|---:|---:|
+| bottle | 28 | 9 |
+| mug | 28 | 9 |
+| jar | 23 | 8 |
+| camera | 26 | 7 |
+| console | 30 | 10 |
+
+
+### 4.2. 模态使用情况
+
+- 使用 obs_type=dexrep 路线。预处理后，原始 obs ：raw obs = base_state(222) + DexRep(2360) = 2582 维
+- `obs_process_numpy(pro_dim=100)` 把 `2582` 维裁剪成 `2460` 维，再拆成 prop [0:100] 、dexrep_sensor [100:1180]、dexrep_pnl [1180:2460] 三段：
+
+| 字段 | 维度 | 含义 | 使用情况 |
+| --- | ---: | --- | --- |
+| `prop` | 100 | 从 base_state(222) 裁出： hand DOF position `28`、fingertip pose `5*7=35`、palm/hand pose `6`、previous/current action 前 `24` 维、object pose `7` | 使用 |
+| `dexrep_sensor` | 1080 | signed_dis 80 + ambient_shape 1000。其中 signed_dis 是 20 个手部点到物体表面的最近距离和法线，ambient_shape 是手附近局部网格占据/邻近信息 | 使用 |
+| `dexrep_pnl` | 1280 | 物体点云先编码为每个采样点 64 维 local feature，再取 20 个最近物体点，得 20*64=1280 | 使用 |
+
+
+对于默认未使用的剩余模态：
+| 模态  | 说明 |
+| --- | --- |
+| force / tactile | base_state(222) 里 fingertip force/torque 5*6=30 维，在 4.11F2R 版本做了探索 |
+| RGB / depth | 未使用 |
+| point cloud / DP3 | 未尝试 dp3 路线 |
+| h2o | 未尝试 h2o 路线 |
+| 其它状态（ hand velocity、hand DOF force、fingertip velocity、object linear/angular velocity等） | 未使用 |
 
 ## 5. 复现说明
 本 repository 提供了 BC / U-Net / Transformer / Force 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
@@ -177,7 +177,7 @@ pip install -e .
 
 
 ## 7. 后续方向
-**提升对未见情形的泛化！**
+**提升对未见情形的稳定泛化！**
 | 方向 | 状态 | 计划 |
 | --- | --- | --- |
 | force / tactile | 4.11F2R 与 4.6B 基本持平，力觉本身带来的收益未知 | 测试更强但受控的 tactile fusion |

@@ -3,10 +3,8 @@
 
 ## Method
 本分支主要改动为：
-- 使用 `DexRepDiffusionChunkPolicy`
 - 使用观测历史窗口 `K=8`，预测未来动作 chunk，horizon 为 `H=16`
-- diffusion scheduler 使用 DDPM，目标为预测 epsilon prediction
-- denoiser 使用 1D U-Net，通道宽度为 `256,512,1024`，temporal convolution kernel size = 5
+- diffusion scheduler 使用 DDPM，预测 epsilon ；denoiser 使用 1D U-Net，通道宽度为 `256,512,1024`，temporal convolution kernel size = 5
 
 ## 代码改动
 集中于以下文件：

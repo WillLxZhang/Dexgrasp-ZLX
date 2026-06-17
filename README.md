@@ -20,6 +20,8 @@
 | checkpoint | bottle | mug | jar | camera | console | mean success |
 | --- |  ---: | ---: | ---: | ---: | ---: | ---: |
 | epoch=3199-step=115200.ckpt | 30/40 (0.75) | 32/40 (0.80) | 30/40 (0.75) | 30/39 (0.7692307692307693) | 34/40 (0.85) | `0.7838461538461539` |
+
+
 请从 `https://huggingface.co/WillZhang25/DexGrasp-ZLX` 下载对应权重
 
 ## 复现命令行

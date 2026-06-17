@@ -10,8 +10,8 @@
 
 |  | bottle | mug | jar | camera | console |
 | --- | --- | --- | --- | --- | --- |
-| 成功 | [seq10](media/videos/4_16T_1199/bottle_success_seq10.mp4) | [seq2](media/videos/4_16T_1199/mug_success_seq2.mp4) | [seq9](media/videos/4_16T_1199/jar_success_seq9.mp4) | [seq31](media/videos/4_16T_1199/camera_success_seq31.mp4) | [seq39](media/videos/4_16T_1199/console_success_seq39.mp4) |
-| 失败 | [seq18](media/videos/4_16T_1199/bottle_failure_seq18.mp4) | [seq20](media/videos/4_16T_1199/mug_failure_seq20.mp4) | [seq38](media/videos/4_16T_1199/jar_failure_seq38.mp4) | [seq6](media/videos/4_16T_1199/camera_failure_seq6.mp4) | [seq6](media/videos/4_16T_1199/console_failure_seq6.mp4) |
+| 成功 | [![bottle success seq10](media/videos/4_16T_1199/previews/bottle_success_seq10.gif)](media/videos/4_16T_1199/bottle_success_seq10.mp4)<br>seq10 | [![mug success seq2](media/videos/4_16T_1199/previews/mug_success_seq2.gif)](media/videos/4_16T_1199/mug_success_seq2.mp4)<br>seq2 | [![jar success seq9](media/videos/4_16T_1199/previews/jar_success_seq9.gif)](media/videos/4_16T_1199/jar_success_seq9.mp4)<br>seq9 | [![camera success seq31](media/videos/4_16T_1199/previews/camera_success_seq31.gif)](media/videos/4_16T_1199/camera_success_seq31.mp4)<br>seq31 | [![console success seq39](media/videos/4_16T_1199/previews/console_success_seq39.gif)](media/videos/4_16T_1199/console_success_seq39.mp4)<br>seq39 |
+| 失败 | [![bottle failure seq18](media/videos/4_16T_1199/previews/bottle_failure_seq18.gif)](media/videos/4_16T_1199/bottle_failure_seq18.mp4)<br>seq18 | [![mug failure seq20](media/videos/4_16T_1199/previews/mug_failure_seq20.gif)](media/videos/4_16T_1199/mug_failure_seq20.mp4)<br>seq20 | [![jar failure seq38](media/videos/4_16T_1199/previews/jar_failure_seq38.gif)](media/videos/4_16T_1199/jar_failure_seq38.mp4)<br>seq38 | [![camera failure seq6](media/videos/4_16T_1199/previews/camera_failure_seq6.gif)](media/videos/4_16T_1199/camera_failure_seq6.mp4)<br>seq6 | [![console failure seq6](media/videos/4_16T_1199/previews/console_failure_seq6.gif)](media/videos/4_16T_1199/console_failure_seq6.mp4)<br>seq6 |
 
 **失败形式统计**：
 

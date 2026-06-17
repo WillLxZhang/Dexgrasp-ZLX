@@ -1,25 +1,15 @@
 # DexGrasp U-Net 分支
+本分支对应 U-Net diffusion 路线的 best shot，版本名 `4.6B DPUnet H16 DDPM epsilon wide k5`。
 
-本分支对应 U-Net diffusion 路线，核心版本是 `4.6B DPUnet H16 DDPM epsilon wide k5`。
-
-## 方法
-
-相对官方 single-frame DexRep BC baseline，本分支主要改动为：
-
+## Method
+本分支主要改动为：
 - 使用 `DexRepDiffusionChunkPolicy`
-- 使用观测历史窗口 `K=8`
-- 预测未来动作 chunk，horizon 为 `H=16`
-- diffusion scheduler 使用 DDPM
-- diffusion 目标为 epsilon prediction
-- denoiser 使用 1D U-Net，通道宽度为 `256,512,1024`
-- temporal convolution kernel size 从 3 扩大到 `5`
-- action normalizer 使用 `limits`
-- eval 时使用 EMA 权重
+- 使用观测历史窗口 `K=8`，预测未来动作 chunk，horizon 为 `H=16`
+- diffusion scheduler 使用 DDPM，目标为预测 epsilon prediction
+- denoiser 使用 1D U-Net，通道宽度为 `256,512,1024`，temporal convolution kernel size 从 3 扩大到 5
 
-## 核心代码改动
-
-主要涉及以下文件：
-
+## 代码改动
+集中于以下文件：
 - `ActionDiffusion/bc/model/policy/diffusion_h4.py`
 - `ActionDiffusion/bc/model/policy/lhm_policy.py`
 - `ActionDiffusion/bc/dataset/graspm3_dexrep.py`
@@ -29,19 +19,12 @@
 
 ## 结果
 
-4.6B 原始 top1：
+| checkpoint | bottle | mug | jar | camera | console | mean success |
+| --- |  ---: | ---: | ---: | ---: | ---: | ---: |
+| epoch=3199-step=115200.ckpt | 30/40 (0.75) | 32/40 (0.80) | 30/40 (0.75) | 30/39 (0.7692307692307693) | 34/40 (0.85) | `0.7838461538461539` |
 
-- checkpoint：`epoch=2999-step=108000.ckpt`
-- mean success：`0.7834615384615385`
-- per-object success：bottle `0.875`，mug `0.75`，jar `0.75`，camera `0.6923076923076923`，console `0.85`
-
-最终建议发布的 4.6B repro-late top1：
-
-- checkpoint：`epoch=3199-step=115200.ckpt`
-- mean success：`0.7838461538461539`
-- checkpoint 不提交到 Git；需要从 HuggingFace 下载后放入 `ActionDiffusion/bc/saved_models/...`
-
-## 训练
+## 复现命令行
+### train
 
 从本分支根目录进入 `dexgrasp` 后运行：
 
@@ -144,8 +127,6 @@ python bc_env_infer.py \
   --headless
 ```
 
-## 说明
+## 环境
 
-- `ActionDiffusion/bc/saved_models/` 已被 Git ignore，checkpoint 不进入 Git。
-- IsaacGym、PyTorch3D、TorchSDF、pytorch_kinematics 等外部依赖不随本分支提交。
-- `main` 分支负责整体方法演化和可视化结果；本分支只负责 U-Net 路线代码和复现命令。
+通用依赖先按 `main` 分支 README 安装；切到本分支后执行 `pip install -e .`，确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入。

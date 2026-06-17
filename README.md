@@ -140,7 +140,7 @@
 每个 branch 内部提供了单独的 README.md，涵盖如下内容：
 - 演进：
 - code changes：改动/新增了哪些脚本
-- outcome：列举了该线路 top1 的 5 物体成功率和总成功率。（其中 4.6B 和 4.16T 的 top1提供了 HuggingFace URL，可供直接拉取复现）
+- outcome：列举了该线路 top1 的 5 物体成功率和总成功率。（其中 4.6B 和 4.16T 的 top1提供了 HuggingFace URL，可供直接拉取复现：https://huggingface.co/WillZhang25/DexGrasp-ZLX）
 - Reproduce（best only）:
   - train command
   - eval command

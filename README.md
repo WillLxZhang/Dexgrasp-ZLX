@@ -144,3 +144,26 @@
 - Reproduce（best only）:
   - train command
   - eval command
+
+### 环境安装补充
+
+本仓库提交 `requirements.txt`、`setup.py` 和官方仓库自带的 `pytorch_kinematics/`。建议先在 `main` 分支安装通用依赖：
+
+```bash
+pip install -r requirements.txt
+```
+
+然后切到对应实验分支，在分支根目录执行 editable install，确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入：
+
+```bash
+pip install -e .
+```
+
+IsaacGym 需按官方方式手动下载 SDK，解压到仓库根目录后安装：
+
+```bash
+cd isaacgym/python
+pip install -e .
+```
+
+`isaacgym/`、`pytorch3d/`、`TorchSDF/` 和 checkpoint 不提交到 Git；checkpoint 通过 HuggingFace 链接获取。

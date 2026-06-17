@@ -6,7 +6,7 @@
 - 使用 `DexRepDiffusionChunkPolicy`
 - 使用观测历史窗口 `K=8`，预测未来动作 chunk，horizon 为 `H=16`
 - diffusion scheduler 使用 DDPM，目标为预测 epsilon prediction
-- denoiser 使用 1D U-Net，通道宽度为 `256,512,1024`，temporal convolution kernel size 从 3 扩大到 5
+- denoiser 使用 1D U-Net，通道宽度为 `256,512,1024`，temporal convolution kernel size = 5
 
 ## 代码改动
 集中于以下文件：
@@ -22,6 +22,7 @@
 | checkpoint | bottle | mug | jar | camera | console | mean success |
 | --- |  ---: | ---: | ---: | ---: | ---: | ---: |
 | epoch=3199-step=115200.ckpt | 30/40 (0.75) | 32/40 (0.80) | 30/40 (0.75) | 30/39 (0.7692307692307693) | 34/40 (0.85) | `0.7838461538461539` |
+请从 `https://huggingface.co/WillZhang25/DexGrasp-ZLX` 下载对应权重
 
 ## 复现命令行
 ### train

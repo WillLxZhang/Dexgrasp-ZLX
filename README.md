@@ -1,6 +1,6 @@
 # DexGrasp 抓取挑战 - Lingxi Zhang
 ## 1. Abstract
-本项目基于 GraspM3 完成 DexGraspMotionChallenge2025 灵巧手抓取任务，选取其中 bottle、mug、jar、camera、console **5 个 seen object** 进行**统一** BC 策略的训练，在测试集上对每个物体进行 **40 次 rollout**，统计 **5 个物体成功率均值**。从官方 BC baseline 出发，探索了基于**官方 BC**、**U-Net diffusion** 和 **Transformer diffusion** 三条路线，演进路线如下：
+本项目基于 GraspM3 完成 DexGraspMotionChallenge2025 灵巧手抓取任务，选取其中 bottle、mug、jar、camera、console **5 个 seen object** 进行**统一** BC 策略的训练，在测试集上对每个物体进行 **40 次 rollout**，统计 **5 个物体成功率均值**。从官方 BC baseline 出发，探索了基于**官方 BC**、**U-Net diffusion** 和 **Transformer diffusion** 三条路线，成功率达到86.91%。演进路线如下：
 
 <p align="center">
   <img src="assets/dexgrasp_evolution_roadmap.svg" alt="DexGrasp method evolution roadmap" width="920">
@@ -106,11 +106,11 @@
 
 | 阶段 | 改动 | success |
 |---|---|---:|
-| 4.3A | low-dim DP-Unet TCNcond H16（cosine DDIM / x0 预测动作） | `0.7485897435897436` |
-| 4.5A | DDPM + epsilon（ DDPM / epsilon 预测噪声，以后均沿用预测噪声） | `0.7585897435897436` |
-| 4.6A | local tokens only：把条件从全局压缩向量改为保留局部 condition tokens | `0.7439743589743589` |
-| 4.6B（U-Net 路线 best） | 扩大 U-Net 通道宽度为 256,512,1024，并把 temporal conv kernel 从 3 改为 5 | `0.7834615384615385` |
-| 4.11F2R | 基于 4.6B 搭建，从数据集恢复 5 个手指的 3D 受力，整理成每根手指的受力大小和变化量，再经过一个小 MLP 变成 32 维 tactile 向量，投影后加到原条件向量上，并用 gate 和限制幅度。但提升效果不显著。| `0.7839743589743591` |
+| 4.3A | low-dim DP-Unet TCNcond H16（cosine DDIM / x0 预测动作） | `0.7486` |
+| 4.5A | DDPM + epsilon（ DDPM / epsilon 预测噪声，以后均沿用预测噪声） | `0.7586` |
+| 4.6A | local tokens only：把条件从全局压缩向量改为保留局部 condition tokens | `0.7440` |
+| 4.6B（U-Net 路线 best） | 扩大 U-Net 通道宽度为 256,512,1024，并把 temporal conv kernel 从 3 改为 5 | `0.7835` |
+| 4.11F2R | 基于 4.6B 搭建，从数据集恢复 5 个手指的 3D 受力，整理成每根手指的受力大小和变化量，再经过一个小 MLP 变成 32 维 tactile 向量，投影后加到原条件向量上，并用 gate 和限制幅度。但提升效果不显著。| `0.7840` |
 
 
 ### 5.3. 路线 C：Transformer based diffusion
@@ -119,10 +119,10 @@
 
 | 阶段 | 改动 | success |
 |---|---|---:|
-| 4.8T | 用 Transformer 替代 U-Net 做 diffusion denoiser：把 H16 未来动作看成 16 个 action token，把 K8 历史观测编码成 condition tokens，去噪时由 action token 读取历史观测并输出动作 chunk。| `0.7538461538461538` |
-| 4.9T | 在 4.8T 基础上先用 2 层 condition mixer 处理历史观测 tokens，让 8 帧历史信息先相互融合，再送给 decoder| `0.8141025641025641` |
-| 4.15T | 在 4.9T 基础上加入 modulated decoder，让观测条件不只是被 cross-attention 读取，还能调节 decoder 每层更新动作 token 的方式，使物体/手状态更直接影响去噪过程。 | `0.8289743589743589` |
-| 4.16T（Transformer 路线 best） | attention-pool cross-mod：在 4.15T 基础上继续改 condition 读取方式，让 decoder 更集中地从历史观测里挑关键信息，同时保留较克制的 cross modulation；结果等 sweep 完成后再填。|【等待出结果再填，先不管】|
+| 4.8T | 用 Transformer 替代 U-Net 做 diffusion denoiser：把 H16 未来动作看成 16 个 action token，把 K8 历史观测编码成 condition tokens，去噪时由 action token 读取历史观测并输出动作 chunk。| `0.7538` |
+| 4.9T | 在 4.8T 基础上先用 2 层 condition mixer 处理历史观测 tokens，让 8 帧历史信息先相互融合，再送给 decoder| `0.8141` |
+| 4.15T | 在 4.9T 基础上加入 modulated decoder，让观测条件不只是被 cross-attention 读取，还能调节 decoder 每层更新动作 token 的方式，使物体/手状态更直接影响去噪过程。 | `0.8290` |
+| 4.16T（Transformer 路线 best） | attention-pool cross-mod：在 4.15T 基础上继续改 condition 读取方式，让 decoder 更集中地从历史观测里挑关键信息，同时保留较克制的 cross modulation；dense899_1399 sweep best 为 `epoch=1199-step=87600`，per-object 为 bottle `36/40`、mug `37/40`、jar `31/40`、camera `32/39`、console `37/40`。| `0.8691` |
 
 
 ## 6. 后续方向
@@ -135,7 +135,7 @@
 
 
 ## 7. 复现说明
-本 repository 提供了 BC / U-Net / Transformer / 4.11FR 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
+本 repository 提供了 BC / U-Net / Transformer / Force 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
 
 每个 branch 内部提供了单独的 README.md，涵盖如下内容：
 - 演进：
@@ -147,13 +147,12 @@
 
 ### 环境安装补充
 
-本仓库提交 `requirements.txt`、`setup.py` 和官方仓库自带的 `pytorch_kinematics/`。建议先在 `main` 分支安装通用依赖：
+先在 `main` 分支安装通用依赖：
 
 ```bash
 pip install -r requirements.txt
 ```
-
-然后切到对应实验分支，在分支根目录执行 editable install，确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入：
+为确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入，切到对应实验分支根目录执行 install，：
 
 ```bash
 pip install -e .
@@ -165,5 +164,3 @@ IsaacGym 需按官方方式手动下载 SDK，解压到仓库根目录后安装�
 cd isaacgym/python
 pip install -e .
 ```
-
-`isaacgym/`、`pytorch3d/`、`TorchSDF/` 和 checkpoint 不提交到 Git；checkpoint 通过 HuggingFace 链接获取。

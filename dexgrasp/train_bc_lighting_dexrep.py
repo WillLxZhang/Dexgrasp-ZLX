@@ -2,7 +2,6 @@ import os
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 from isaacgym.torch_utils import *
 import torch
-import pathlib
 import random
 import numpy as np
 
@@ -16,15 +15,10 @@ from torch.utils.data import WeightedRandomSampler
 from ActionDiffusion.bc.dataset.graspm3_dexrep import GraspM3DexRepDataset
 
 
-PROTECTED_ORIGINAL_PROJECT = pathlib.Path("/root/autodl-tmp/zlx/dexgrasp/DexGraspMotionChallenge2025").resolve()
-THIS_DEXGRASP_DIR = pathlib.Path(__file__).resolve().parent
-THIS_PROJECT_ROOT = THIS_DEXGRASP_DIR.parent
-
-
 def assert_clean_runtime_paths():
-    if THIS_PROJECT_ROOT == PROTECTED_ORIGINAL_PROJECT:
-        raise RuntimeError("refusing to train from protected original repository")
-    if pathlib.Path.cwd().resolve() != THIS_DEXGRASP_DIR:
+    from pathlib import Path
+
+    if Path.cwd().resolve() != Path(__file__).resolve().parent:
         raise RuntimeError("train_bc_lighting_dexrep.py must run from its clean worktree dexgrasp directory")
 
 

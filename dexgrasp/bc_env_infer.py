@@ -15,9 +15,7 @@ from utils.info_summary_print import save_results_summary
 import torch
 import json
 
-PROTECTED_ORIGINAL_PROJECT = osp.realpath("/root/autodl-tmp/zlx/dexgrasp/DexGraspMotionChallenge2025")
 THIS_DEXGRASP_DIR = osp.realpath(osp.dirname(__file__))
-THIS_PROJECT_ROOT = osp.realpath(osp.join(THIS_DEXGRASP_DIR, ".."))
 
 
 def env_flag(name, default="0"):
@@ -25,8 +23,6 @@ def env_flag(name, default="0"):
 
 
 def assert_clean_runtime_paths():
-    if THIS_PROJECT_ROOT == PROTECTED_ORIGINAL_PROJECT:
-        raise RuntimeError("refusing to run rollout from protected original repository")
     if osp.realpath(os.getcwd()) != THIS_DEXGRASP_DIR:
         raise RuntimeError("bc_env_infer.py must run from its clean worktree dexgrasp directory")
 

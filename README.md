@@ -3,8 +3,7 @@
 
 ## Method
 本分支主要改动为：
-- 基于 `4.6B DPUnet H16 DDPM epsilon wide k5` 搭建
-- 从 raw observation 中恢复 5 个 fingertip 的 3D force，整理为每根手指的受力和变化量
+- 基于 `4.6B DPUnet H16 DDPM epsilon wide k5` 搭建，从 raw observation 中恢复 5 个 fingertip 的 3D force，整理为每根手指的受力和变化量
 - 使用小型 tactile force encoder 输出 32 维 tactile 向量
 - 将 tactile 向量投影为 diffusion condition residual，并通过 gate 与 residual cap 限制幅度
 - 训练时支持从 4.6B checkpoint warm-start，并只训练 tactile adapter / residual 相关参数
@@ -23,7 +22,7 @@
 | checkpoint | bottle | mug | jar | camera | console | mean success |
 | --- |  ---: | ---: | ---: | ---: | ---: | ---: |
 | 2799-100800.ckpt | 31/40 (0.775) | 32/40 (0.80) | 28/40 (0.70) | 31/39 (0.7948717948717948) | 34/40 (0.85) | `0.7839743589743591` |
-请从 `https://huggingface.co/WillZhang25/DexGrasp-ZLX` 下载对应权重。
+
 
 ## 复现命令行
 ### train

@@ -3,10 +3,8 @@
 
 ## Method
 本分支主要改动为：
-- 使用 `DexRepDiffusionChunkPolicy`
 - 使用观测历史窗口 `K=8`，预测未来动作 chunk，horizon 为 `H=16`
-- diffusion scheduler 使用 DDPM，目标为预测 epsilon prediction
-- denoiser 使用 DP Transformer，把 H16 动作序列作为 action tokens，把 K8 历史观测编码为 frame condition tokens
+- diffusion scheduler 使用 DDPM，预测 epsilon ；denoiser 使用 DP Transformer，把 H16 动作序列作为 action tokens，把 K8 历史观测编码为 frame condition tokens
 - 使用 2 层 condition mixer，并在 decoder 中使用 `attn_pool_cross_mod`，让 action tokens 通过 attention pooling 读取历史观测，同时保留 cross modulation
 
 ## 代码改动

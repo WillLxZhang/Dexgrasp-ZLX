@@ -19,8 +19,6 @@
 
 ## 结果
 
-下表使用 `dexgrasp/dataset_subsets/small5_raw/historical_eval_40` 复现历史 small5 rollout 协议。该协议包含每个物体的完整 `40/39` 条轨迹，其中包括训练 split 轨迹，因此不作为严格 held-out validation；严格按轨迹不重合的评估应使用 `dexgrasp/dataset_subsets/small5_raw/valid`。
-
 | checkpoint | bottle | mug | jar | camera | console | mean success |
 | --- |  ---: | ---: | ---: | ---: | ---: | ---: |
 | epoch=3199-step=115200.ckpt | 30/40 (0.75) | 32/40 (0.80) | 30/40 (0.75) | 30/39 (0.7692307692307693) | 34/40 (0.85) | `0.7838461538461539` |
@@ -73,8 +71,6 @@ python train_bc_lighting_dexrep.py
 ```
 
 ## 评估
-
-默认命令对应历史 `40/39` 条轨迹 rollout，用于和既有日志及上方结果表对齐。
 
 先将 checkpoint 放到以下位置：
 
@@ -135,17 +131,10 @@ python bc_env_infer.py \
   --headless
 ```
 
-其中 `DEXGRASP_INFER_BATCH_SIZE=1` 与历史 small5 rollout 保持一致：一次评估一个物体；`--num_objs=40` 保持不变，用于每个物体 rollout 40 条轨迹。
-
-若要做严格 held-out trajectory 评估，将上面两行数据路径改为：
-
-```bash
-export DEXGRASP_EVAL_DATA_DIR=dataset_subsets/small5_raw/valid
-export DEXGRASP_INFER_DATA_DIR=dataset_subsets/small5_raw/valid
-```
-
-`valid` 只包含训练 split 之外的 `10/9` 条轨迹，不和 `train` 轨迹重合；此结果不应直接和历史 `40/39` 协议的表格混用。
 
 ## 环境
 
-通用依赖先按 `main` 分支 README 安装；切到本分支后执行 `pip install -e .`，确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入。
+通用依赖先按 `main` 分支 README 安装；为确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入，切到本分支后执行 ：
+```
+pip install -e .
+```

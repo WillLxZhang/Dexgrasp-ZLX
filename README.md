@@ -70,14 +70,48 @@
 | diffusion rollout | `seed=0`, `test_num=40`, `infer_steps=50`, `train_steps=100`，启用 EMA |
 | success metric | 每个物体成功率为 `success_num / N_seq`；`total_succ_rates` 为 5 个物体成功率均值 |
 
-## 5. Evolution 路线记录
+## 5. 复现说明
+本 repository 提供了 BC / U-Net / Transformer / Force 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
+
+每个 branch 内部提供了单独的 README.md，涵盖如下内容：
+- 演进：
+- code changes：改动/新增了哪些脚本
+- outcome：列举了该线路 top1 的 5 物体成功率和总成功率。（其中 4.6B 和 4.16T 的 top1提供了 HuggingFace URL，可供直接拉取复现：https://huggingface.co/WillZhang25/DexGrasp-ZLX）
+- Reproduce（best only）:
+  - train command
+  - eval command
+
+### 5.1. 环境 Setup
+
+先在 `main` 分支安装通用依赖：
+
+```bash
+pip install -r requirements.txt
+```
+为确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入，切到对应实验分支根目录执行 install，：
+
+```bash
+pip install -e .
+```
+
+IsaacGym 需按官方方式手动下载 SDK，解压到仓库根目录后安装：
+
+```bash
+cd isaacgym/python
+pip install -e .
+```
+
+
+
+
+## 6. Evolution 路线记录
 官方 3×Encoder with mlp baseline on small5 objects:
 
 | baseline | 配置 | success |
 |---|---|---:|
 | small5 local baseline | single-frame DexRep MLP BC，5 个 seen object，Top5 x 10 seeds reroll | `0.2444 +/- 0.0080` |
 
-### 5.1. 路线 A：基于官方 single-frame BC（3×Encoder + mlp）的改动
+### 6.1. 路线 A：基于官方 single-frame BC（3×Encoder + mlp）的改动
 
 基于官方 single-frame BC（3×Encoder + mlp）， 加入历史窗口等内容后，成功率提升至 0.5766。
 
@@ -100,7 +134,7 @@
 
 分析：current-action 动作头的主要收益来自 temporal history， 尝试多类型改动均无提升——BC + MLP 动作头路线接近瓶颈
 
-### 5.2. 路线 B：U-Net based diffusion
+### 6.2. 路线 B：U-Net based diffusion
 
 把 BC policy 改成 action diffusion，使用 H16 action chunk、K8 observation history + P3TE
 
@@ -113,7 +147,7 @@
 | 4.11F2R | 基于 4.6B 搭建，从数据集恢复 5 个手指的 3D 受力，整理成每根手指的受力大小和变化量，再经过一个小 MLP 变成 32 维 tactile 向量，投影后加到原条件向量上，并用 gate 和限制幅度。但提升效果不显著。| `0.7840` |
 
 
-### 5.3. 路线 C：Transformer based diffusion
+### 6.3. 路线 C：Transformer based diffusion
 
 把 denoiser 换成  DP Transformer，逐步优化 condition token/memory mask 设计。
 
@@ -125,42 +159,12 @@
 | 4.16T（Transformer 路线 best） | attention-pool cross-mod：在 4.15T 基础上继续改 condition 读取方式，让 decoder 更集中地从历史观测里挑关键信息，同时保留较克制的 cross modulation；dense899_1399 sweep best 为 `epoch=1199-step=87600`，per-object 为 bottle `36/40`、mug `37/40`、jar `31/40`、camera `32/39`、console `37/40`。| `0.8691` |
 
 
-## 6. 后续方向
+## 7. 后续方向
 
-| 方向 | 状态 | 下一步 |
+| 方向 | 状态 | 计划 |
 | --- | --- | --- |
 | force / tactile | 4.11F2R 与 4.6B 基本持平，力觉本身带来的收益未知 | 测试更强但受控的 tactile fusion |
 | point cloud | 主线未使用 | 搭建 DP3 / pointcloud 分支并比较 |
 | multi-expert RL models | 尚未来得及尝试 | distill multi-expert behavior into a unified Transformer without task id |
 
 
-## 7. 复现说明
-本 repository 提供了 BC / U-Net / Transformer / Force 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
-
-每个 branch 内部提供了单独的 README.md，涵盖如下内容：
-- 演进：
-- code changes：改动/新增了哪些脚本
-- outcome：列举了该线路 top1 的 5 物体成功率和总成功率。（其中 4.6B 和 4.16T 的 top1提供了 HuggingFace URL，可供直接拉取复现：https://huggingface.co/WillZhang25/DexGrasp-ZLX）
-- Reproduce（best only）:
-  - train command
-  - eval command
-
-### 环境安装补充
-
-先在 `main` 分支安装通用依赖：
-
-```bash
-pip install -r requirements.txt
-```
-为确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入，切到对应实验分支根目录执行 install，：
-
-```bash
-pip install -e .
-```
-
-IsaacGym 需按官方方式手动下载 SDK，解压到仓库根目录后安装：
-
-```bash
-cd isaacgym/python
-pip install -e .
-```

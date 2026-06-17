@@ -1,13 +1,11 @@
 # DexGrasp BC 分支
-本分支对应 BC 路线的 best shot，版本名 `3.4A temporal DexRep TCN_K8`，历史 repeated rollout mean success 为 `0.5766 +/- 0.0115`。
+本分支对应 BC 路线的 best shot，版本名 `3.4A temporal DexRep TCN_K8`
 
 ## Method
 本分支主要改动为：
-- 使用 `ActorCriticDexRepTemporalTCN`
 - 使用 DexRep 历史窗口 `K=8`，预测当前帧 action
-- per-frame DexRep encoder 后接 causal TCN residual blocks，TCN kernel size = 3，dilations = `1,2`，dropout = `0.05`
+- per-frame DexRep encoder 后接 causal TCN residual blocks
 - 训练使用 object-balanced sampler
-- BC loss 保持不变：`2 * wrist_mse + ori_mse + finger_mse + l1`
 
 ## 代码改动
 集中于以下文件：
@@ -24,7 +22,6 @@
 | --- |  ---: | ---: | ---: | ---: | ---: | ---: |
 | epoch=3599-step=262800.ckpt | 0.7250 | 0.5475 | 0.4000 | 0.5256 | 0.6850 | `0.5766 +/- 0.0115` |
 
-请从 `https://huggingface.co/WillZhang25/DexGrasp-ZLX` 下载对应权重。
 
 ## 复现命令行
 ### train

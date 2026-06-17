@@ -117,17 +117,10 @@ class GraspM3DexRepDataset(Dataset):
         self.is_pad = self.args.start_frame_pad
         actor_critic = getattr(self.args.policy, 'actor_critic', '')
         self.temporal_history = int(getattr(self.args.encoder, 'n_obs_steps', 1))
-        self.action_chunk_horizon = int(getattr(self.args.encoder, 'action_chunk_horizon', 1))
-        self.is_action_chunk = actor_critic in {
-            'ActorCriticDexRepTemporalActionChunk',
-            'DexRepDiffusionChunkPolicy',
-        }
         self.is_temporal = (
             actor_critic in {
                 'ActorCriticDexRepTemporal',
                 'ActorCriticDexRepTemporalTCN',
-                'ActorCriticDexRepTemporalActionChunk',
-                'DexRepDiffusionChunkPolicy',
             }
             and self.temporal_history > 1
         )
@@ -340,22 +333,6 @@ class GraspM3DexRepDataset(Dataset):
             indices.append(seq_start + max(0, frame_id - offset))
         return np.asarray(indices, dtype=np.int64)
 
-    def get_action_chunk(self, idx):
-        if not self.is_flat:
-            raise ValueError("action chunk DexRep expects batch_seq_flat=True")
-        seq_id = math.floor(idx / self.num_frame)
-        frame_id = idx % self.num_frame
-        seq_start = seq_id * self.num_frame
-        horizon = self.action_chunk_horizon
-        actions = np.zeros((horizon, self.data['vis_unscale_actions'].shape[-1]), dtype=np.float32)
-        action_mask = np.zeros((horizon,), dtype=np.float32)
-        valid_steps = max(0, min(horizon, self.num_frame - frame_id))
-        if valid_steps > 0:
-            action_indices = seq_start + frame_id + np.arange(valid_steps, dtype=np.int64)
-            actions[:valid_steps] = self.data['vis_unscale_actions'][action_indices]
-            action_mask[:valid_steps] = 1.0
-        return actions, action_mask
-
     def __getitem__(self, idx):# idx:0-N*T, T=80
         data_out = {'obs':{}}
         effective_idx = idx
@@ -365,7 +342,7 @@ class GraspM3DexRepDataset(Dataset):
             seq_id = math.floor(idx/self.num_frame)
             frame_id = idx % self.num_frame
 
-            if frame_id==self.num_frame-1 and not self.is_action_chunk:
+            if frame_id==self.num_frame-1:
                 effective_idx-=39
                 seq_id = math.floor(effective_idx/self.num_frame)
                 frame_id = effective_idx % self.num_frame
@@ -417,10 +394,7 @@ class GraspM3DexRepDataset(Dataset):
                 a=1
 
 
-        if self.is_action_chunk:
-            data_out['actions'], data_out['action_mask'] = self.get_action_chunk(effective_idx)
-        else:
-            data_out['actions'] = self.data['vis_unscale_actions'][effective_idx]  # (28) if is_flat else (T, 28)
+        data_out['actions'] = self.data['vis_unscale_actions'][effective_idx]  # (28) if is_flat else (T, 28)
 
         return data_out
 

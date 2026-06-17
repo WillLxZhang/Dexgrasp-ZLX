@@ -2,8 +2,6 @@ import gc
 import os
 import os.path as osp
 import numpy as np
-import json
-from glob import glob
 from utils.config import set_np_formatting, set_seed, get_args, parse_sim_params, load_cfg
 from utils.parse_task import parse_task
 from utils.process_marl import get_AgentIndex
@@ -13,13 +11,8 @@ from dexgrasp.utils.test_env import test_env
 from utils.info_summary_print import save_results_summary
 
 import torch
-import json
 
 THIS_DEXGRASP_DIR = osp.realpath(osp.dirname(__file__))
-
-
-def env_flag(name, default="0"):
-    return str(os.environ.get(name, default)).lower() in {"1", "true", "yes", "on"}
 
 
 def assert_clean_runtime_paths():
@@ -50,64 +43,16 @@ def create_bc_model(base_path):
         bc_args.policy.actor_critic = os.environ["DEXGRASP_POLICY_ACTOR_CRITIC"]
     if os.environ.get("DEXGRASP_TEMPORAL_HISTORY"):
         bc_args.encoder.n_obs_steps = int(os.environ["DEXGRASP_TEMPORAL_HISTORY"])
-    if os.environ.get("DEXGRASP_ACTION_CHUNK_HORIZON"):
-        bc_args.encoder.action_chunk_horizon = int(os.environ["DEXGRASP_ACTION_CHUNK_HORIZON"])
-    if os.environ.get("DEXGRASP_DIFFUSION_PREDICTION_TYPE"):
-        bc_args.policy.diffusion_prediction_type = os.environ["DEXGRASP_DIFFUSION_PREDICTION_TYPE"]
-    if os.environ.get("DEXGRASP_DIFFUSION_ARCH"):
-        bc_args.policy.diffusion_arch = os.environ["DEXGRASP_DIFFUSION_ARCH"]
-    if os.environ.get("DEXGRASP_DIFFUSION_NUM_TRAIN_TIMESTEPS"):
-        bc_args.policy.diffusion_num_train_timesteps = int(os.environ["DEXGRASP_DIFFUSION_NUM_TRAIN_TIMESTEPS"])
-    if os.environ.get("DEXGRASP_DIFFUSION_NUM_INFERENCE_STEPS"):
-        bc_args.policy.diffusion_num_inference_steps = int(os.environ["DEXGRASP_DIFFUSION_NUM_INFERENCE_STEPS"])
-    if os.environ.get("DEXGRASP_DIFFUSION_COND_DIM"):
-        bc_args.policy.diffusion_cond_dim = int(os.environ["DEXGRASP_DIFFUSION_COND_DIM"])
-    if os.environ.get("DEXGRASP_DIFFUSION_HIDDEN_DIM"):
-        bc_args.policy.diffusion_hidden_dim = int(os.environ["DEXGRASP_DIFFUSION_HIDDEN_DIM"])
-    if os.environ.get("DEXGRASP_DIFFUSION_NUM_BLOCKS"):
-        bc_args.policy.diffusion_num_blocks = int(os.environ["DEXGRASP_DIFFUSION_NUM_BLOCKS"])
-    if os.environ.get("DEXGRASP_DIFFUSION_SCHEDULER"):
-        bc_args.policy.diffusion_scheduler = os.environ["DEXGRASP_DIFFUSION_SCHEDULER"]
-    if os.environ.get("DEXGRASP_DIFFUSION_BETA_SCHEDULE"):
-        bc_args.policy.diffusion_beta_schedule = os.environ["DEXGRASP_DIFFUSION_BETA_SCHEDULE"]
-    if os.environ.get("DEXGRASP_DIFFUSION_VARIANCE_TYPE"):
-        bc_args.policy.diffusion_variance_type = os.environ["DEXGRASP_DIFFUSION_VARIANCE_TYPE"]
-    if os.environ.get("DEXGRASP_DDIM_CLIP_SAMPLE"):
-        bc_args.policy.ddim_clip_sample = env_flag("DEXGRASP_DDIM_CLIP_SAMPLE", "0")
-    if os.environ.get("DEXGRASP_DDIM_SET_ALPHA_TO_ONE"):
-        bc_args.policy.ddim_set_alpha_to_one = env_flag("DEXGRASP_DDIM_SET_ALPHA_TO_ONE", "1")
-    if os.environ.get("DEXGRASP_DDIM_STEPS_OFFSET"):
-        bc_args.policy.ddim_steps_offset = int(os.environ["DEXGRASP_DDIM_STEPS_OFFSET"])
-    if os.environ.get("DEXGRASP_ACTION_NORMALIZER"):
-        bc_args.policy.action_normalizer = os.environ["DEXGRASP_ACTION_NORMALIZER"]
-    if os.environ.get("DEXGRASP_OBS_NORMALIZER"):
-        bc_args.policy.obs_normalizer = os.environ["DEXGRASP_OBS_NORMALIZER"]
-    if os.environ.get("DEXGRASP_TEMPORAL_COND_ENCODER"):
-        bc_args.policy.temporal_cond_encoder = os.environ["DEXGRASP_TEMPORAL_COND_ENCODER"]
-    if os.environ.get("DEXGRASP_TEMPORAL_COND_HIDDEN_DIM"):
-        bc_args.policy.temporal_cond_hidden_dim = int(os.environ["DEXGRASP_TEMPORAL_COND_HIDDEN_DIM"])
-    if os.environ.get("DEXGRASP_TEMPORAL_COND_NUM_LAYERS"):
-        bc_args.policy.temporal_cond_num_layers = int(os.environ["DEXGRASP_TEMPORAL_COND_NUM_LAYERS"])
-    if os.environ.get("DEXGRASP_TEMPORAL_COND_KERNEL_SIZE"):
-        bc_args.policy.temporal_cond_kernel_size = int(os.environ["DEXGRASP_TEMPORAL_COND_KERNEL_SIZE"])
-    if os.environ.get("DEXGRASP_TEMPORAL_COND_DROPOUT"):
-        bc_args.policy.temporal_cond_dropout = float(os.environ["DEXGRASP_TEMPORAL_COND_DROPOUT"])
-    if os.environ.get("DEXGRASP_TEMPORAL_COND_POOL"):
-        bc_args.policy.temporal_cond_pool = os.environ["DEXGRASP_TEMPORAL_COND_POOL"]
-    if os.environ.get("DEXGRASP_UNET_DOWN_DIMS"):
-        bc_args.policy.unet_down_dims = os.environ["DEXGRASP_UNET_DOWN_DIMS"]
-    if os.environ.get("DEXGRASP_UNET_KERNEL_SIZE"):
-        bc_args.policy.unet_kernel_size = int(os.environ["DEXGRASP_UNET_KERNEL_SIZE"])
-    if os.environ.get("DEXGRASP_UNET_N_GROUPS"):
-        bc_args.policy.unet_n_groups = int(os.environ["DEXGRASP_UNET_N_GROUPS"])
-    if os.environ.get("DEXGRASP_UNET_COND_PREDICT_SCALE"):
-        bc_args.policy.unet_cond_predict_scale = env_flag("DEXGRASP_UNET_COND_PREDICT_SCALE", "1")
-    if os.environ.get("DEXGRASP_ACTION_GROUP_WEIGHTS"):
-        bc_args.policy.action_group_weights = os.environ["DEXGRASP_ACTION_GROUP_WEIGHTS"]
-    if os.environ.get("DEXGRASP_EARLY_OFFSET_WEIGHT_MODE"):
-        bc_args.policy.early_offset_weight_mode = os.environ["DEXGRASP_EARLY_OFFSET_WEIGHT_MODE"]
-    if os.environ.get("DEXGRASP_EARLY_OFFSET_WEIGHT_COEFF"):
-        bc_args.policy.early_offset_weight_coeff = float(os.environ["DEXGRASP_EARLY_OFFSET_WEIGHT_COEFF"])
+    if os.environ.get("DEXGRASP_TCN_DROPOUT"):
+        bc_args.encoder.tcn_dropout = float(os.environ["DEXGRASP_TCN_DROPOUT"])
+    if os.environ.get("DEXGRASP_TCN_KERNEL_SIZE"):
+        bc_args.encoder.tcn_kernel_size = int(os.environ["DEXGRASP_TCN_KERNEL_SIZE"])
+    if os.environ.get("DEXGRASP_TCN_DILATIONS"):
+        bc_args.encoder.tcn_dilations = [
+            int(value.strip())
+            for value in os.environ["DEXGRASP_TCN_DILATIONS"].split(",")
+            if value.strip()
+        ]
     bc_model_name = bc_args.policy.actor_critic
 
     if bc_model_name=='ActorCriticPNG':
@@ -118,10 +63,10 @@ def create_bc_model(base_path):
         'ActorCriticDexRep',
         'ActorCriticDexRepTemporal',
         'ActorCriticDexRepTemporalTCN',
-        'ActorCriticDexRepTemporalActionChunk',
-        'DexRepDiffusionChunkPolicy',
     }:
         env_args.env.obs_dim.pop('pnG')
+    else:
+        raise ValueError("unsupported BC actor_critic: {}".format(bc_model_name))
 
     bc_model = LitBCModel(bc_args, env_args.env)
     bc_model = bc_model.to(args.rl_device)
@@ -129,24 +74,8 @@ def create_bc_model(base_path):
     if os.environ.get("DEXGRASP_POLICY_CKPT"):
         bc_args.policy.checkpoints = os.environ["DEXGRASP_POLICY_CKPT"]
     ckpt = torch.load(bc_args.policy.checkpoints, map_location=torch.device(args.rl_device))
-    state_dict = ckpt['state_dict']
-    base_state = {k[len("model."):]: v for k, v in state_dict.items() if k.startswith("model.")}
-    if not base_state:
-        raise RuntimeError("checkpoint has no model.* state: {}".format(bc_args.policy.checkpoints))
-    bc_model.model.load_state_dict(base_state, strict=True)
-    loaded_ema = False
-    if env_flag("DEXGRASP_EVAL_USE_EMA", "0"):
-        ema_state = {k[len("ema_model."):]: v for k, v in state_dict.items() if k.startswith("ema_model.")}
-        if not ema_state:
-            raise RuntimeError("DEXGRASP_EVAL_USE_EMA=1 but checkpoint has no ema_model.* state: {}".format(bc_args.policy.checkpoints))
-        bc_model.model.load_state_dict(ema_state, strict=True)
-        loaded_ema = True
-    print("checkpoint_load path={} eval_use_ema={} model_keys={} ema_keys={}".format(
-        bc_args.policy.checkpoints,
-        loaded_ema,
-        len(base_state),
-        len([k for k in state_dict if k.startswith("ema_model.")]),
-    ))
+    bc_model.load_state_dict(ckpt['state_dict'])
+    print("checkpoint_load path={} actor_critic={}".format(bc_args.policy.checkpoints, bc_model_name))
 	
     snapshot_names = os.path.basename(bc_args.policy.checkpoints).split('.')[0]+'_'+bc_args.policy.checkpoints.split('/')[-2]
     bc_info_name= cfg['env']['obj_type']+'_'+snapshot_names #+'_'bc_model_name
@@ -214,5 +143,7 @@ if __name__ == '__main__':
         cfg['env']['obj_type'] = os.environ.get("DEXGRASP_OBJ_TYPE", "seen")
     if os.environ.get("DEXGRASP_INFER_BATCH_SIZE"):
         cfg['env']['infer_batch_size'] = int(os.environ["DEXGRASP_INFER_BATCH_SIZE"])
+    if os.environ.get("DEXGRASP_TEST_NUM"):
+        cfg['env']['test_num'] = int(os.environ["DEXGRASP_TEST_NUM"])
 
     run(mode=cfg['env']['obj_type'])

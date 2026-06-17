@@ -1,6 +1,4 @@
 import torch
-import statistics
-import torch.nn.functional as F
 from utils.torch_jit_utils import *
 import numpy as np
 import json
@@ -117,6 +115,8 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
     # traj_obs = torch.tensor(task.obj_trajs_info['obs']).to('cuda')
 
     model.eval()
+    if model.__class__.__name__ == 'LitBCModel' and hasattr(model.model, 'reset_history'):
+        model.model.reset_history()
     pro_dim = task.cfg['env']['obs_dim']['prop']
     maxlen = 50000
     cur_reward_sum = torch.zeros(task.num_envs, dtype=torch.float, device=args.rl_device)
@@ -219,7 +219,7 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
         print("tactile_probe_disabled: raw 2582-D observation unavailable at reset")
     # current_obs_state= traj_obs[:,0]
     if current_obs_state.shape[-1]==2582:
-        current_obs_state = obs_process(current_obs_state,pro_dim=pro_dim) #2582->2488 if LitDP3Model: (2,N, 2488); LitBCModel: (N, 2488)
+        current_obs_state = obs_process(current_obs_state,pro_dim=pro_dim)
     if len(current_obs_state.size())==3 or len(current_obs_state.size())==4:
         current_obs_state = current_obs_state.transpose(0,1) #(N, 2, 2488)
     a=1
@@ -234,14 +234,6 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
     success_done_list = []
 
     i=0
-    if model.__class__.__name__ == 'LitDP3Model':
-        if model.args.use_orig_encoder:
-            unactions = torch.tensor(task.obj_trajs_info['vis_unscale_actions'])[:,0:1,:]\
-                .repeat(1,model.args.n_obs_steps,1).to(current_obs_state.device)#(N,2,28)
-            a=1
-
-    pred_actions = []
-    sim_actions = []
     profile_enabled = os.environ.get("DEXGRASP_ROLLOUT_PROFILE", "0") == "1"
     profile_target_ms = float(os.environ.get("DEXGRASP_ROLLOUT_PROFILE_TARGET_MS", "70"))
     profile_warmup_steps = int(os.environ.get("DEXGRASP_ROLLOUT_PROFILE_WARMUP_STEPS", "5"))
@@ -294,72 +286,6 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
                 )
             )
 
-    action_chunk_mode = (
-        model.__class__.__name__ == 'LitBCModel'
-        and bc_model_name in {
-            'ActorCriticDexRepTemporalActionChunk',
-            'DexRepDiffusionChunkPolicy',
-        }
-    )
-    if action_chunk_mode:
-        action_exec_horizon = int(os.environ.get("DEXGRASP_ACTION_EXEC_HORIZON", "1"))
-        if action_exec_horizon < 1:
-            raise ValueError("DEXGRASP_ACTION_EXEC_HORIZON must be >= 1")
-        chunk_history_len = int(getattr(model.model, "n_obs_steps", os.environ.get("DEXGRASP_TEMPORAL_HISTORY", 4)))
-        chunk_horizon = int(getattr(model.model, "action_chunk_horizon", os.environ.get("DEXGRASP_ACTION_CHUNK_HORIZON", 4)))
-        chunk_exec_len = min(action_exec_horizon, chunk_horizon)
-        chunk_te_mode = os.environ.get("DEXGRASP_ACTION_CHUNK_TEMPORAL_ENSEMBLE", "1") == "1"
-        chunk_te_weight_mode = os.environ.get("DEXGRASP_ACTION_CHUNK_TE_WEIGHT_MODE", "act").lower()
-        chunk_te_coeff = float(os.environ.get("DEXGRASP_ACTION_CHUNK_TE_COEFF", "0.01"))
-        if len(current_obs_state.size()) != 2:
-            raise ValueError("action chunk rollout expects current_obs_state shape (N,D)")
-        chunk_history = current_obs_state.unsqueeze(1).repeat(1, chunk_history_len, 1).detach().clone()
-        action_dim = int(getattr(model.model, "action_dim", 28))
-        if chunk_te_mode:
-            if chunk_te_weight_mode == "uniform":
-                te_offset_weights = torch.ones(chunk_horizon, dtype=current_obs_state.dtype, device=current_obs_state.device)
-            elif chunk_te_weight_mode == "recent":
-                offsets = torch.arange(chunk_horizon, dtype=current_obs_state.dtype, device=current_obs_state.device)
-                te_offset_weights = torch.exp(-chunk_te_coeff * offsets)
-            elif chunk_te_weight_mode == "act":
-                offsets = torch.arange(chunk_horizon, dtype=current_obs_state.dtype, device=current_obs_state.device)
-                te_offset_weights = torch.exp(-chunk_te_coeff * offsets)
-            elif chunk_te_weight_mode == "old_act":
-                offsets = torch.arange(chunk_horizon, dtype=current_obs_state.dtype, device=current_obs_state.device)
-                te_offset_weights = torch.exp(-chunk_te_coeff * (chunk_horizon - 1 - offsets))
-            else:
-                raise ValueError("DEXGRASP_ACTION_CHUNK_TE_WEIGHT_MODE must be uniform/recent/act/old_act")
-            te_offset_weights = te_offset_weights.reshape(1, chunk_horizon, 1)
-            te_action_sum = torch.zeros(task.num_envs, chunk_horizon, action_dim, dtype=current_obs_state.dtype, device=current_obs_state.device)
-            te_weight_sum = torch.zeros(task.num_envs, chunk_horizon, 1, dtype=current_obs_state.dtype, device=current_obs_state.device)
-        else:
-            action_queue = torch.zeros(task.num_envs, chunk_exec_len, action_dim, dtype=current_obs_state.dtype, device=current_obs_state.device)
-            action_queue_pos = torch.zeros(task.num_envs, dtype=torch.long, device=current_obs_state.device)
-            action_queue_len = torch.zeros(task.num_envs, dtype=torch.long, device=current_obs_state.device)
-        chunk_policy_calls = 0
-        chunk_history_updates = 0
-        chunk_env_steps = 0
-        chunk_action_min = []
-        chunk_action_max = []
-        chunk_action_mean = []
-        chunk_raw_action_min = []
-        chunk_raw_action_max = []
-        chunk_clamp_hits = []
-        chunk_debug = os.environ.get("DEXGRASP_ACTION_CHUNK_HISTORY_DEBUG", "0") == "1"
-        if chunk_debug:
-            print(
-                "action_chunk_start: history_len={}, chunk_horizon={}, exec_horizon={}, exec_len={}, temporal_ensemble={}, te_weight_mode={}, te_coeff={}".format(
-                    chunk_history_len,
-                    chunk_horizon,
-                    action_exec_horizon,
-                    chunk_exec_len,
-                    chunk_te_mode,
-                    chunk_te_weight_mode,
-                    chunk_te_coeff,
-                )
-            )
-
-
     while len(reward_sum) < maxlen:
         loop_t0 = profile_now()
         policy_t0 = loop_t0
@@ -367,57 +293,10 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
         # ep_infos = []
         # actions, state, obs_feat = actor.act_inference(current_obs_state)
 
-        if model.__class__.__name__ == 'LitDP3Model':
-            input_dict = {'obs': current_obs_state}
-            if model.args.use_orig_encoder:
-                input_dict['actions']=unactions
-            actions_dict = model.model.predict_action(input_dict) #obs: (N,2, 2488) actions: (N,3, 28)
-            actions = actions_dict['natcion'].squeeze(0).transpose(0,1) #actions: (3,N, 28)naction_pred
-
-        elif model.__class__.__name__ == 'LitBCModel':
-            if action_chunk_mode:
-                if chunk_te_mode:
-                    chunk_actions = model.model.act_inference(chunk_history)
-                    if chunk_actions.dim() != 3:
-                        raise ValueError("action chunk policy must return (B,H,A), got {}".format(chunk_actions.shape))
-                    add_len = min(chunk_horizon, chunk_actions.size(1))
-                    te_action_sum[:, :add_len] += chunk_actions[:, :add_len].detach() * te_offset_weights[:, :add_len]
-                    te_weight_sum[:, :add_len] += te_offset_weights[:, :add_len]
-                    actions = te_action_sum[:, 0] / te_weight_sum[:, 0].clamp_min(1e-6)
-                    chunk_policy_calls += 1
-                else:
-                    plan_ids = torch.where(action_queue_pos >= action_queue_len)[0]
-                    if plan_ids.numel() > 0:
-                        chunk_actions = model.model.act_inference(chunk_history[plan_ids])
-                        if chunk_actions.dim() != 3:
-                            raise ValueError("action chunk policy must return (B,H,A), got {}".format(chunk_actions.shape))
-                        exec_len = min(chunk_exec_len, chunk_actions.size(1))
-                        action_queue[plan_ids, :exec_len] = chunk_actions[:, :exec_len].detach()
-                        action_queue_pos[plan_ids] = 0
-                        action_queue_len[plan_ids] = exec_len
-                        chunk_policy_calls += 1
-                    env_ids = torch.arange(task.num_envs, dtype=torch.long, device=current_obs_state.device)
-                    actions = action_queue[env_ids, action_queue_pos]
-                    action_queue_pos += 1
-                chunk_action_min.append(float(actions.min().detach().cpu()))
-                chunk_action_max.append(float(actions.max().detach().cpu()))
-                chunk_action_mean.append(float(actions.mean().detach().cpu()))
-                if hasattr(model.model, "_last_action_stats") and model.model._last_action_stats:
-                    last_stats = model.model._last_action_stats
-                    if "raw_min" in last_stats:
-                        chunk_raw_action_min.append(float(last_stats["raw_min"]))
-                    if "raw_max" in last_stats:
-                        chunk_raw_action_max.append(float(last_stats["raw_max"]))
-                    if "clamp_hit_rate" in last_stats:
-                        chunk_clamp_hits.append(float(last_stats["clamp_hit_rate"]))
-            else:
-                actions = model.model.act_inference(current_obs_state)
-                a=1
-        pre_env_actions = actions
-        env_clamp_hit = (pre_env_actions.lt(-1) | pre_env_actions.gt(1)).float().mean()
-        if action_chunk_mode:
-            chunk_clamp_hits.append(float(env_clamp_hit.detach().cpu()))
-        actions = pre_env_actions.clamp(-1,1)
+        if model.__class__.__name__ != 'LitBCModel':
+            raise ValueError("bc branch rollout expects LitBCModel, got {}".format(model.__class__.__name__))
+        actions = model.model.act_inference(current_obs_state)
+        actions = actions.clamp(-1,1)
         profile_add("policy_ms", policy_t0, i)
         if use_gt or use_part_gt:
             if use_part_gt and i>5:
@@ -436,20 +315,13 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
         # next_obs, rews, dones, infos = vec_env.step(actions)
 
         env_step_t0 = profile_now()
-        if model.__class__.__name__ == 'LitDP3Model':
-            nsteps = len(actions)
-            obs_buf, pred_actions_now, sim_actions_now,_ = env.step(actions, i*nsteps) #(2, N, 2488)
-            pred_actions.extend(pred_actions_now)
-            sim_actions.extend(sim_actions_now)
-            next_obs = obs_buf.transpose(0,1).clone() #(N, 2, 2488)
-        elif model.__class__.__name__ == 'LitBCModel':
-            if i>30 and env.task.cfg['env']['use_pre_fixed_actions']: #40
-                actions = env.task.get_pre_target_actions(actions,i)
-            env.task.step(actions, i+1)
-            next_obs = env.task.obs_buf.clone()# (B,2580)
-            if tactile_probe_enabled and next_obs.shape[-1] == 2582:
-                tactile_probe_update(extract_tactile_force(next_obs))
-            # next_obs = traj_obs[:, i]
+        if i>30 and env.task.cfg['env']['use_pre_fixed_actions']: #40
+            actions = env.task.get_pre_target_actions(actions,i)
+        env.task.step(actions, i+1)
+        next_obs = env.task.obs_buf.clone()# (B,2580)
+        if tactile_probe_enabled and next_obs.shape[-1] == 2582:
+            tactile_probe_update(extract_tactile_force(next_obs))
+        # next_obs = traj_obs[:, i]
         profile_add("env_step_ms", env_step_t0, i)
 
         if video_recorders and i % record_stride == 0:
@@ -481,19 +353,6 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
         # Record the transition
         # storage.add_transitions(state, obs_feat, actions_expert, rews, dones)
         current_obs_state.copy_(next_obs) #(B, 2582)
-        if action_chunk_mode:
-            chunk_history = torch.cat([chunk_history[:, 1:], next_obs.unsqueeze(1).detach()], dim=1)
-            if chunk_te_mode:
-                te_action_sum = torch.cat([te_action_sum[:, 1:], torch.zeros_like(te_action_sum[:, :1])], dim=1)
-                te_weight_sum = torch.cat([te_weight_sum[:, 1:], torch.zeros_like(te_weight_sum[:, :1])], dim=1)
-            chunk_history_updates += 1
-            chunk_env_steps += 1
-
-        if model.__class__.__name__ == 'LitDP3Model':
-            if model.args.use_orig_encoder:
-                unactions.copy_(actions.transpose(0,1)[:,-model.args.n_obs_steps:,:]) #(N,n_obs_steps,28)
-                # unactions.copy_(task.unactions.unsqueeze(1).repeat(1,model.args.n_obs_steps,1)) #(N,n_obs_steps,28)
-                a=1
 
         # current_obs_state = traj_obs[:,i+1]
         # current_obs_state = obs_process(current_obs_state,pro_dim=pro_dim)  # 2582->2488
@@ -510,15 +369,6 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
             and new_ids.numel() > 0
         ):
             model.model.reset_history(new_ids.reshape(-1))
-        if action_chunk_mode and new_ids.numel() > 0:
-            reset_ids = new_ids.reshape(-1)
-            chunk_history[reset_ids] = next_obs[reset_ids].unsqueeze(1).repeat(1, chunk_history_len, 1)
-            if chunk_te_mode:
-                te_action_sum[reset_ids] = 0
-                te_weight_sum[reset_ids] = 0
-            else:
-                action_queue_pos[reset_ids] = 0
-                action_queue_len[reset_ids] = 0
         success_ = torch.where(task.successes==1)[0]*1 #(B, )
 
         cur_success[:] = task.successes #torch.where(task.successes==1)[0]*1
@@ -541,7 +391,7 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
         success_done_list.append(cur_success[new_ids].cpu().numpy())
 
         # if len(new_ids) > 0:
-        if (i>15 and model.__class__.__name__ == 'LitDP3Model') or (i>120 and model.__class__.__name__ == 'LitBCModel'):
+        if i > 120:
             print('-' * 20)
             # donw_succ = torch.zeros(task.num_envs)
             # succ_rate = statistics.mean(cur_success.cpu().numpy())
@@ -582,33 +432,6 @@ def test_env(args, task, env, model, bc_model_name,obj_id, global_feat=None,use_
     for _, _, writer, _, _ in video_recorders:
         writer.close()
 
-    if action_chunk_mode and chunk_debug:
-        action_stats = "no_actions"
-        if chunk_action_min:
-            clamp_hit_rate = float(np.mean(np.asarray(chunk_clamp_hits))) if chunk_clamp_hits else 0.0
-            raw_min = float(np.min(np.asarray(chunk_raw_action_min))) if chunk_raw_action_min else float(np.min(np.asarray(chunk_action_min)))
-            raw_max = float(np.max(np.asarray(chunk_raw_action_max))) if chunk_raw_action_max else float(np.max(np.asarray(chunk_action_max)))
-            action_stats = "min={:.6f}, max={:.6f}, mean={:.6f}".format(
-                float(np.min(np.asarray(chunk_action_min))),
-                float(np.max(np.asarray(chunk_action_max))),
-                float(np.mean(np.asarray(chunk_action_mean))),
-            )
-        print(
-            "action_chunk_history_debug: env_steps={}, history_updates={}, policy_calls={}, exec_horizon={}, chunk_horizon={}, temporal_ensemble={}, te_weight_mode={}, te_coeff={}, action_stats={}, raw_min={:.6f}, raw_max={:.6f}, clamp_hit_rate={:.6f}".format(
-                chunk_env_steps,
-                chunk_history_updates,
-                chunk_policy_calls,
-                action_exec_horizon,
-                chunk_horizon,
-                chunk_te_mode,
-                chunk_te_weight_mode,
-                chunk_te_coeff,
-                action_stats,
-                raw_min if chunk_action_min else 0.0,
-                raw_max if chunk_action_min else 0.0,
-                clamp_hit_rate if chunk_action_min else 0.0,
-            )
-        )
     profile_summary("{}:{}".format(bc_model_name, obj_id))
 
     return succ_rate, result_desc

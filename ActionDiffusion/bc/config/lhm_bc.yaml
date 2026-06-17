@@ -8,8 +8,8 @@ name: train_lhm_bc
 task_name: grasp
 exp_name: "debug"
 exp_dir: ../ActionDiffusion/bc/saved_models
-train_data_dir: ./dataset/train
-test_data_dir: ./dataset/valid
+train_data_dir: ./dataset_subsets/small5_preproc/train
+test_data_dir: ./dataset_subsets/small5_preproc/valid
 
 grasm3_root_dir: ./graspm3_structured
 load_traj_info: False
@@ -19,11 +19,11 @@ train_obj_code_list:
 #  - "sem-Candle-1be58678b919b12bc5fe7f65b41f3b19"
 
 batch_size: 128 #128
-num_epochs: 2000
+num_epochs: 8000
 
 add_noise: False
 noise_val: 0.05
-seq_num: 40
+seq_num: 1000
 val_seq_num: 200
 obs_type: "dexrep"
 
@@ -44,12 +44,12 @@ horizon: 1
 obj_glob_feat_file: ./object_code_glob_feat.npy
 
 policy: # only works for MlpPolicy right now
-  actor_critic: 'ActorCriticDexRep'
+  actor_critic: 'ActorCriticDexRepTemporalTCN'
   pi_hid_sizes: [1024, 1024, 512, 512]
   vf_hid_sizes: [1024, 1024, 512, 512]
   activation: elu
   actions_shape: 28
-  checkpoints: ActionDiffusion/bc/saved_models/1obj_seq2000_DexRep_pro100_start_uniform_vis_action_dsam_mod/last.ckpt
+  checkpoints: ActionDiffusion/bc/saved_models/1obj_seq2000_DexRep_pro100_start_uniform_vis_action_dsam_mod_3.4A_temporal_tcn_K8_small5_e8000/epoch=3599-step=262800.ckpt
 
 encoder: # None
   name: t20-retac-tmr05-bin-ft+dataset-BottleCap
@@ -58,7 +58,10 @@ encoder: # None
   emb_dim: 128
   en_mode: patch
   f_ex_mode: null
-  n_obs_steps: 1
+  n_obs_steps: 8
+  tcn_dropout: 0.05
+  tcn_kernel_size: 3
+  tcn_dilations: [1, 2]
 
   bn_type: "part"
 

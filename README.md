@@ -41,9 +41,7 @@ console: 30 train +10 valid + 0 neither = 40
 
 total: 135 train + 43 valid + 21 neither = 199
 ```
-**故补充了一组不同代际版本的 top 1 权重在未见分布上的成功率测试实验：**
-
-使用 valid 与 neither 部分的分布，组成： bottle `12`、mug `12`、jar `17`、camera `13`、console `10`，共 `64` 条，结果如下：
+**故补充了一组不同代际版本的 top 1 权重在未见分布上的成功率测试实验**，使用 valid 与 neither 部分的分布，组成 `64` 条轨迹，结果如下：
 
 | line | micro | rate |
 |---|---:|---:|

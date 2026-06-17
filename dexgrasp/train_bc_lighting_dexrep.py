@@ -1,10 +1,10 @@
 import os
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
+from isaacgym.torch_utils import *
 import numpy as np
 import pytorch_lightning as pl
 import torch
-from isaacgym.torch_utils import *
 from pytorch_lightning.callbacks import LearningRateMonitor, ModelCheckpoint
 from torch.utils.data import DataLoader, WeightedRandomSampler
 

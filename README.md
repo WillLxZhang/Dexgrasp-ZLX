@@ -113,7 +113,7 @@ export DEXGRASP_EARLY_OFFSET_WEIGHT_COEFF=0.08
 export DEXGRASP_EVAL_DATA_DIR=dataset_subsets/small5_raw/valid
 export DEXGRASP_INFER_DATA_DIR=dataset_subsets/small5_raw/valid
 export DEXGRASP_EVAL_OBJECTS=core-bottle-a02a1255256fbe01c9292f26f73f6538,core-mug-35ce7ede92198be2b759f7fb0032e59,core-jar-9669911986797a4584d1421a33bba279,core-camera-550aea46c75351a387cfe978d99ba05d,sem-VideoGameConsole-c6b291c802020785b785a4ac4a0dbd73
-export DEXGRASP_INFER_BATCH_SIZE=40
+export DEXGRASP_INFER_BATCH_SIZE=1
 export DEXGRASP_OBJ_TYPE=seen
 export DEXGRASP_RESULT_SUFFIX=4.6B_repro3199_s0
 
@@ -127,6 +127,8 @@ python bc_env_infer.py \
   --logdir=logs/dexrep_dexgrasp \
   --headless
 ```
+
+其中 `DEXGRASP_INFER_BATCH_SIZE=1` 与历史 small5 rollout 保持一致：一次评估一个物体；`--num_objs=40` 保持不变，用于每个物体 rollout 40 条轨迹。
 
 ## 环境
 

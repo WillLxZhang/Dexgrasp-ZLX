@@ -1,173 +1,171 @@
-# DexGrasp 抓取挑战 - Lingxi Zhang
-## 1. Abstract
-本项目基于 GraspM3 完成 DexGraspMotionChallenge2025 灵巧手抓取任务，选取其中 bottle、mug、jar、camera、console 5 个 seen object 进行统一 BC 策略的训练，在测试集上对每个物体进行 rollout，统计 5 个物体成功率均值。从官方 BC baseline 出发，探索了基于**官方 BC**、**U-Net diffusion** 和 **Transformer diffusion** 三条路线，成功率达到 86.91%。演进路线如下：
+# DexGrasp Transformer 分支
+本分支对应 Transformer diffusion 路线的 best shot，版本名 `4.16T DPTransformerAttnPoolCrossMod H16 DDPM epsilon condmixer2`。
 
-<p align="center">
-  <img src="assets/dexgrasp_evolution_roadmap.svg" alt="DexGrasp method evolution roadmap" width="920">
-</p>
+## Method
+本分支主要改动为：
+- 使用 `DexRepDiffusionChunkPolicy`
+- 使用观测历史窗口 `K=8`，预测未来动作 chunk，horizon 为 `H=16`
+- diffusion scheduler 使用 DDPM，目标为预测 epsilon prediction
+- denoiser 使用 DP Transformer，把 H16 动作序列作为 action tokens，把 K8 历史观测编码为 frame condition tokens
+- 使用 2 层 condition mixer，并在 decoder 中使用 `attn_pool_cross_mod`，让 action tokens 通过 attention pooling 读取历史观测，同时保留 cross modulation
 
-## 2. 成功 / 失败视频
+## 代码改动
+集中于以下文件：
+- `ActionDiffusion/bc/model/policy/diffusion_h4.py`
+- `ActionDiffusion/bc/model/policy/lhm_policy.py`
+- `ActionDiffusion/bc/dataset/graspm3_dexrep.py`
+- `dexgrasp/train_bc_lighting_dexrep.py`
+- `dexgrasp/bc_env_infer.py`
+- `dexgrasp/utils/test_env.py`
 
-|  | bottle | mug | jar | camera | console |
-| --- | --- | --- | --- | --- | --- |
-| 成功 | [seq10](media/videos/4_16T_1199/bottle_success_seq10.mp4) | [seq2](media/videos/4_16T_1199/mug_success_seq2.mp4) | [seq9](media/videos/4_16T_1199/jar_success_seq9.mp4) | [seq31](media/videos/4_16T_1199/camera_success_seq31.mp4) | [seq39](media/videos/4_16T_1199/console_success_seq39.mp4) |
-| 失败 | [seq18](media/videos/4_16T_1199/bottle_failure_seq18.mp4) | [seq20](media/videos/4_16T_1199/mug_failure_seq20.mp4) | [seq38](media/videos/4_16T_1199/jar_failure_seq38.mp4) | [seq6](media/videos/4_16T_1199/camera_failure_seq6.mp4) | [seq6](media/videos/4_16T_1199/console_failure_seq6.mp4) |
+## 结果
 
-失败形式统计：
+| checkpoint | bottle | mug | jar | camera | console | mean success |
+| --- |  ---: | ---: | ---: | ---: | ---: | ---: |
+| epoch=1199-step=87600.ckpt | 36/40 (0.90) | 37/40 (0.925) | 31/40 (0.775) | 32/39 (0.8205128205128205) | 37/40 (0.925) | `0.8691025641025641` |
+请从 `https://huggingface.co/WillZhang25/DexGrasp-ZLX` 下载对应权重
 
-| 物体| 失败形式 | 描述 |
-| --- | --- | --- |
-| bottle  | `miss_no_contact` | 手与物体偏离 |
-| mug |  `collision_or_penetration` | 短暂出现 early success signal 后，物体被明显带偏 / 弹出 |
-| jar |  `miss_no_contact` | 手悬在物体外侧，无有效抬升 |
-| camera |  `miss_no_contact` | 手未对准小物体 |
-| console | `miss_no_contact` | 手与物体偏离 |
+## 复现命令行
+### train
 
-- 失败主要集中在接触前阶段：多数失败视频中手的到达姿态或相对位置有偏差，导致没有形成有效接触与包覆，物体停留在桌面附近
-- 少数情况下短暂触发成功信号，但接触过程不稳定，物体被带偏或弹出，未能保持稳定抓取、抬升。
-
-## 3. 数据集与模态使用
-
-### 3.1. 数据集预处理
-预处理后记录：train 原始 `150` 条，成功保存 `135` 条；valid 原始 `49` 条，成功保存 `43` 条。预处理后各物体成功轨迹数并不均衡，这可以解释部分 jar 早期成功率偏低：
-
-| object | train success traj | valid success traj |
-|---|---:|---:|
-| bottle | 28 | 9 |
-| mug | 28 | 9 |
-| jar | 23 | 8 |
-| camera | 26 | 7 |
-| console | 30 | 10 |
-
-
-### 3.2. 模态使用情况
-
-- 使用 obs_type=dexrep 路线。预处理后，原始 obs ：raw obs = base_state(222) + DexRep(2360) = 2582 维
-- `obs_process_numpy(pro_dim=100)` 把 `2582` 维裁剪成 `2460` 维，再拆成 prop [0:100] 、dexrep_sensor [100:1180]、dexrep_pnl [1180:2460] 三段：
-
-| 字段 | 维度 | 含义 | 使用情况 |
-| --- | ---: | --- | --- |
-| `prop` | 100 | 从 base_state(222) 裁出包括 hand DOF position `28`、fingertip pose `5*7=35`、palm/hand pose `6`、previous/current action 前 `24` 维、object pose `7` | 使用 |
-| `dexrep_sensor` | 1080 | signed_dis 80 + ambient_shape 1000。其中 signed_dis 是 20 个手部点到物体表面的最近距离和法线，ambient_shape 是手附近局部网格占据/邻近信息 | 使用 |
-| `dexrep_pnl` | 1280 | 物体点云先编码为每个采样点 64 维 local feature，再取 20 个最近物体点，得 20*64=1280 | 使用 |
-| 合计 | 2460 | `100 + 1080 + 1280` | 当前策略输入 |
-
-对于默认未使用的剩余模态：
-| 模态  | 说明 |
-| --- | --- |
-| force / tactile | base_state(222) 里 fingertip force/torque 5*6=30 维，在 4.11F2R 版本做了探索 |
-| RGB / depth | 未使用 |
-| point cloud / DP3 | 未尝试 dp3 路线 |
-| h2o | 未尝试 h2o 路线 |
-| 其它状态（ hand velocity、hand DOF force、fingertip velocity、object linear/angular velocity等） | 未使用 |
-
-## 4. 评估
-评估原则：5 个物体，每个物体评估 40 种分布，统计五种物体的抓取成功率平均值作为该路线成功率。
-
-**失误：由于轨迹数量较为有限，在项目起始确定 rollout 的规则的时候，为扩大rollout规模，共用了 40 条分布，由于成功率较低，故未深入探索其组成。**
-
-**近日整理代码库时，发现其组成为：训练内分布 + 验证集分布 + 预处理过滤掉的分布（neither），其中训练内分布（物体性质、物体与手部状态初始化条件与训练集相同）占据较多的比重：**
-```
-bottle:  28 train + 9 valid + 3 neither = 40
-mug:     28 train + 9 valid + 3 neither = 40
-jar:     23 train + 8 valid + 9 neither = 40
-camera:  26 train + 7 valid + 6 neither = 39
-console: 30 train +10 valid + 0 neither = 40
-
-total: 135 train + 43 valid + 21 neither = 199
-```
-**故补充了一组不同代际版本的 top 1 权重在未见分布上的成功率测试实验**
-
-## 5. 复现说明
-本 repository 提供了 BC / U-Net / Transformer / Force 四条线路的代码，分别在 `bc`、`unet`、`transformer`、`force`四个 branch 上。
-
-每个 branch 内部提供了单独的 README.md，涵盖如下内容：
-- 本条路线 Method
-- code changes：改动/新增了哪些脚本
-- outcome：列举了该线路 top1 的 5 物体成功率和总成功率。（其中 4.6B 和 4.16T 的 top1提供了 HuggingFace URL，可供直接拉取复现：https://huggingface.co/WillZhang25/DexGrasp-ZLX）
-- Reproduce（best only）:
-  - train command
-  - eval command
-
-### 5.1. 环境 Setup
-
-先在 `main` 分支安装通用依赖：
+从本分支根目录进入 `dexgrasp` 后运行：
 
 ```bash
-pip install -r requirements.txt
+cd dexgrasp
+
+export DEXGRASP_EXP_SUFFIX=4.16T_DPTransformerAttnPoolCrossMod_H16_DDPM_epsilon_condmixer2_small5_e1400_dense899_1399
+export DEXGRASP_POLICY_ACTOR_CRITIC=DexRepDiffusionChunkPolicy
+export DEXGRASP_TEMPORAL_HISTORY=8
+export DEXGRASP_ACTION_CHUNK_HORIZON=16
+export DEXGRASP_DIFFUSION_ARCH=dp_transformer_faithful
+export DEXGRASP_DIFFUSION_COND_MODE=frame_tokens
+export DEXGRASP_TEMPORAL_COND_ENCODER=frame_tokens
+export DEXGRASP_DIFFUSION_PREDICTION_TYPE=epsilon
+export DEXGRASP_DIFFUSION_SCHEDULER=ddpm
+export DEXGRASP_DIFFUSION_BETA_SCHEDULE=squaredcos_cap_v2
+export DEXGRASP_DIFFUSION_VARIANCE_TYPE=fixed_small
+export DEXGRASP_DIFFUSION_NUM_TRAIN_TIMESTEPS=100
+export DEXGRASP_DIFFUSION_NUM_INFERENCE_STEPS=50
+export DEXGRASP_DIFFUSION_COND_DIM=512
+export DEXGRASP_DIFFUSION_HIDDEN_DIM=256
+export DEXGRASP_DIFFUSION_NUM_BLOCKS=6
+export DEXGRASP_TRANSFORMER_N_LAYER=8
+export DEXGRASP_TRANSFORMER_N_HEAD=4
+export DEXGRASP_TRANSFORMER_N_EMB=768
+export DEXGRASP_TRANSFORMER_P_DROP_EMB=0.0
+export DEXGRASP_TRANSFORMER_P_DROP_ATTN=0.1
+export DEXGRASP_TRANSFORMER_CAUSAL_ATTN=1
+export DEXGRASP_TRANSFORMER_TIME_AS_COND=1
+export DEXGRASP_TRANSFORMER_N_COND_LAYERS=2
+export DEXGRASP_TRANSFORMER_DECODER_VARIANT=attn_pool_cross_mod
+export DEXGRASP_TRANSFORMER_MODULATION_OFF=0
+export DEXGRASP_TEMPORAL_COND_HIDDEN_DIM=512
+export DEXGRASP_TEMPORAL_COND_NUM_LAYERS=3
+export DEXGRASP_TEMPORAL_COND_KERNEL_SIZE=3
+export DEXGRASP_TEMPORAL_COND_POOL=last
+export DEXGRASP_ACTION_NORMALIZER=limits
+export DEXGRASP_OBS_NORMALIZER=gaussian
+export DEXGRASP_ACTION_GROUP_WEIGHTS=1.5,1.0,1.0
+export DEXGRASP_EARLY_OFFSET_WEIGHT_MODE=exp
+export DEXGRASP_EARLY_OFFSET_WEIGHT_COEFF=0.08
+export DEXGRASP_OPTIMIZER=adamw
+export DEXGRASP_ADAMW_BETAS=0.9,0.95
+export DEXGRASP_WEIGHT_DECAY=0.001
+export DEXGRASP_LR_SCHEDULER=cosine
+export DEXGRASP_LR_WARMUP_STEPS=1000
+export DEXGRASP_BC_USE_EMA=1
+export DEXGRASP_BC_EMA_DECAY=0.9999
+export DEXGRASP_NUM_EPOCHS=1400
+export DEXGRASP_BATCH_SIZE=128
+export DEXGRASP_NUM_WORKERS=4
+export DEXGRASP_SEQ_NUM=1000
+export DEXGRASP_VAL_SEQ_NUM=200
+export DEXGRASP_CKPT_EVERY_N_EPOCHS=50
+export DEXGRASP_CKPT_START_EPOCH=899
+export DEXGRASP_SAVE_WEIGHTS_ONLY=1
+export DEXGRASP_TRAIN_DATA_DIR=dataset_subsets/small5_preproc/train
+export DEXGRASP_TEST_DATA_DIR=dataset_subsets/small5_preproc/valid
+
+python train_bc_lighting_dexrep.py
 ```
-为确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入，切到对应实验分支根目录执行 install，：
+
+## 评估
+
+先将 checkpoint 放到以下位置：
+
+```text
+ActionDiffusion/bc/saved_models/1obj_seq2000_DexRep_pro100_start_uniform_vis_action_dsam_mod_4.16T_DPTransformerAttnPoolCrossMod_H16_DDPM_epsilon_condmixer2_small5_e1400_dense899_1399/epoch=1199-step=87600.ckpt
+```
+
+然后运行：
 
 ```bash
+cd dexgrasp
+
+export DEXGRASP_POLICY_CKPT=../ActionDiffusion/bc/saved_models/1obj_seq2000_DexRep_pro100_start_uniform_vis_action_dsam_mod_4.16T_DPTransformerAttnPoolCrossMod_H16_DDPM_epsilon_condmixer2_small5_e1400_dense899_1399/epoch=1199-step=87600.ckpt
+export DEXGRASP_POLICY_ACTOR_CRITIC=DexRepDiffusionChunkPolicy
+export DEXGRASP_EVAL_USE_EMA=1
+export DEXGRASP_TEMPORAL_HISTORY=8
+export DEXGRASP_ACTION_CHUNK_HORIZON=16
+export DEXGRASP_ACTION_CHUNK_TEMPORAL_ENSEMBLE=1
+export DEXGRASP_ACTION_CHUNK_TE_WEIGHT_MODE=act
+export DEXGRASP_ACTION_CHUNK_TE_COEFF=0.01
+export DEXGRASP_ACTION_EXEC_HORIZON=4
+export DEXGRASP_DIFFUSION_ARCH=dp_transformer_faithful
+export DEXGRASP_DIFFUSION_COND_MODE=frame_tokens
+export DEXGRASP_TEMPORAL_COND_ENCODER=frame_tokens
+export DEXGRASP_DIFFUSION_PREDICTION_TYPE=epsilon
+export DEXGRASP_DIFFUSION_SCHEDULER=ddpm
+export DEXGRASP_DIFFUSION_BETA_SCHEDULE=squaredcos_cap_v2
+export DEXGRASP_DIFFUSION_VARIANCE_TYPE=fixed_small
+export DEXGRASP_DIFFUSION_NUM_TRAIN_TIMESTEPS=100
+export DEXGRASP_DIFFUSION_NUM_INFERENCE_STEPS=50
+export DEXGRASP_DIFFUSION_COND_DIM=512
+export DEXGRASP_DIFFUSION_HIDDEN_DIM=256
+export DEXGRASP_DIFFUSION_NUM_BLOCKS=6
+export DEXGRASP_TRANSFORMER_N_LAYER=8
+export DEXGRASP_TRANSFORMER_N_HEAD=4
+export DEXGRASP_TRANSFORMER_N_EMB=768
+export DEXGRASP_TRANSFORMER_P_DROP_EMB=0.0
+export DEXGRASP_TRANSFORMER_P_DROP_ATTN=0.1
+export DEXGRASP_TRANSFORMER_CAUSAL_ATTN=1
+export DEXGRASP_TRANSFORMER_TIME_AS_COND=1
+export DEXGRASP_TRANSFORMER_N_COND_LAYERS=2
+export DEXGRASP_TRANSFORMER_DECODER_VARIANT=attn_pool_cross_mod
+export DEXGRASP_TRANSFORMER_MODULATION_OFF=0
+export DEXGRASP_TEMPORAL_COND_HIDDEN_DIM=512
+export DEXGRASP_TEMPORAL_COND_NUM_LAYERS=3
+export DEXGRASP_TEMPORAL_COND_KERNEL_SIZE=3
+export DEXGRASP_TEMPORAL_COND_POOL=last
+export DEXGRASP_ACTION_NORMALIZER=limits
+export DEXGRASP_OBS_NORMALIZER=gaussian
+export DEXGRASP_ACTION_GROUP_WEIGHTS=1.5,1.0,1.0
+export DEXGRASP_EARLY_OFFSET_WEIGHT_MODE=exp
+export DEXGRASP_EARLY_OFFSET_WEIGHT_COEFF=0.08
+export DEXGRASP_DDIM_CLIP_SAMPLE=1
+export DEXGRASP_DDIM_SET_ALPHA_TO_ONE=1
+export DEXGRASP_DDIM_STEPS_OFFSET=0
+export DEXGRASP_EVAL_DATA_DIR=dataset_subsets/small5_raw/historical_eval_40
+export DEXGRASP_INFER_DATA_DIR=dataset_subsets/small5_raw/historical_eval_40
+export DEXGRASP_EVAL_OBJECTS=core-bottle-a02a1255256fbe01c9292f26f73f6538,core-mug-35ce7ede92198be2b759f7fb0032e59,core-jar-9669911986797a4584d1421a33bba279,core-camera-550aea46c75351a387cfe978d99ba05d,sem-VideoGameConsole-c6b291c802020785b785a4ac4a0dbd73
+export DEXGRASP_INFER_BATCH_SIZE=1
+export DEXGRASP_OBJ_TYPE=seen
+export DEXGRASP_RESULT_SUFFIX=416Tdense1399_sw1199_s0
+
+python bc_env_infer.py \
+  --task=ShadowHandGraspDexRepIjrr \
+  --algo=ppo1 \
+  --seed=0 \
+  --rl_device=cuda:0 \
+  --sim_device=cuda:0 \
+  --num_objs=40 \
+  --logdir=logs/dexrep_dexgrasp \
+  --headless
+```
+
+## 环境
+
+通用依赖先按 `main` 分支 README 安装；为确保 `ActionDiffusion` 和 `dexgrasp` 从当前分支导入，切到本分支后执行：
+```
 pip install -e .
 ```
-
-IsaacGym 需按官方方式手动下载 SDK，解压到仓库根目录后安装：
-
-```bash
-cd isaacgym/python
-pip install -e .
-```
-
-## 6. Evolution 路线记录
-官方 3×Encoder with mlp baseline on small5 objects:
-
-| baseline | 配置 | success |
-|---|---|---:|
-| small5 local baseline | single-frame DexRep MLP BC，5 个 seen object，Top5 x 10 seeds reroll | `0.2444 +/- 0.0080` |
-
-### 6.1. 路线 A：基于官方 single-frame BC（3×Encoder + mlp）的改动
-
-基于官方 single-frame BC（3×Encoder + mlp）， 加入历史窗口等内容后，成功率提升至 0.5766。
-
-| 阶段 | 改动 | success |
-|---|---|---:|
-| baseline | single-frame DexRep MLP BC | `0.2444 +/- 0.0080` |
-| 3.2A object-balanced | 改 DataLoader sampler：按 `obj_code_idx` 给 frame 加权，让每个 object 在一个 epoch 内期望采样数相同 | `0.2689 +/- 0.0095` |
-| 3.3A temporal K4 | K=4 history，concat embedding，predict current action | `0.5477 +/- 0.0118` |
-| 3.4A TCN_K8（Baseline BC 改动路线 best） | K=8 + causal TCN，用一维因果卷积处理历史窗口，dilated conv 扩大时间感受野，取末帧 hidden 预测 current action | `0.5766 +/- 0.0115` |
-
-
-**chunk / P3TE**，失败尝试：探究未来动作监督是否优于预测 current-action。
-
-| 阶段 | 改动 | success |
-|---|---|---:|
-| 3.5A H8 chunk E=1/2/4 | simple deterministic chunk，预测 8 步 chunk，改变不同的执行动作数量 | `0.3157 +/- 0.0085``0.3601 +/- 0.0105` 、`0.4046 +/- 0.0125` |
-| 3.6D H4 P2 queue | H4 + `[2,2,1,1]` horizon weight，对预测动作的损失进行加权，有适当提升 | `0.4557` |
-| 3.6D H4 P2 + P3TE | 加上 chunk temporal ensemble | `0.5212` |
-| 3.7A dual-head chunk P3TE | 同一个 temporal encoder 后面接两个头：主头仍预测当前一步动作，辅助头预测未来 H4 动作 chunk。训练时用 chunk loss 辅助主头学习，但正式 rollout 仍看主头 | primary `0.3441 +/- 0.0087`；diagnostic `0.5234 +/- 0.0127` |
-
-分析：current-action 动作头的主要收益来自 temporal history， 尝试多类型改动均无提升——BC + MLP 动作头路线接近瓶颈
-
-### 6.2. 路线 B：U-Net based diffusion
-
-把 BC policy 改成 action diffusion，使用 H16 action chunk、K8 observation history + P3TE
-
-| 阶段 | 改动 | success |
-|---|---|---:|
-| 4.3A | low-dim DP-Unet TCNcond H16（cosine DDIM / x0 预测动作） | `0.7486` |
-| 4.5A | DDPM + epsilon（ DDPM / epsilon 预测噪声，以后均沿用预测噪声） | `0.7586` |
-| 4.6A | local tokens only：把条件从全局压缩向量改为保留局部 condition tokens | `0.7440` |
-| 4.6B（U-Net 路线 best） | 扩大 U-Net 通道宽度为 256,512,1024，并把 temporal conv kernel 从 3 改为 5 | `0.7835` |
-| 4.11F2R | 基于 4.6B 搭建，从数据集恢复 5 个手指的 3D 受力，整理成每根手指的受力大小和变化量，再经过一个小 MLP 变成 32 维 tactile 向量，投影后加到原条件向量上，并用 gate 和限制幅度。但提升效果不显著。| `0.7840` |
-
-
-### 6.3. 路线 C：Transformer based diffusion
-
-把 denoiser 换成  DP Transformer，逐步优化 condition token/memory mask 设计。
-
-| 阶段 | 改动 | success |
-|---|---|---:|
-| 4.8T | 用 Transformer 替代 U-Net 做 diffusion denoiser：把 H16 未来动作看成 16 个 action token，把 K8 历史观测编码成 condition tokens，去噪时由 action token 读取历史观测并输出动作 chunk。| `0.7538` |
-| 4.9T | 在 4.8T 基础上先用 2 层 condition mixer 处理历史观测 tokens，让 8 帧历史信息先相互融合，再送给 decoder| `0.8141` |
-| 4.15T | 在 4.9T 基础上加入 modulated decoder，让观测条件不只是被 cross-attention 读取，还能调节 decoder 每层更新动作 token 的方式，使物体/手状态更直接影响去噪过程。 | `0.8290` |
-| 4.16T（Transformer 路线 best） | attention-pool cross-mod：在 4.15T 基础上继续改 condition 读取方式，让 decoder 更集中地从历史观测里挑关键信息，同时保留较克制的 cross modulation；dense899_1399 sweep best 为 `epoch=1199-step=87600`，per-object 为 bottle `36/40`、mug `37/40`、jar `31/40`、camera `32/39`、console `37/40`。| `0.8691` |
-
-
-## 7. 后续方向
-
-| 方向 | 状态 | 计划 |
-| --- | --- | --- |
-| force / tactile | 4.11F2R 与 4.6B 基本持平，力觉本身带来的收益未知 | 测试更强但受控的 tactile fusion |
-| point cloud | 主线未使用 | 搭建 DP3 / pointcloud 分支并比较 |
-| multi-expert RL models | 尚未来得及尝试 | distill multi-expert behavior into a unified Transformer without task id |

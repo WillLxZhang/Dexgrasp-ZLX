@@ -15,13 +15,16 @@
 
 失败形式统计：
 
-| 物体| failure type | 描述 |
+| 物体| 失败形式 | 描述 |
 | --- | --- | --- |
 | bottle  | `miss_no_contact` | 手与物体偏离 |
 | mug |  `collision_or_penetration` | 短暂出现 early success signal 后，物体被明显带偏 / 弹出 |
 | jar |  `miss_no_contact` | 手悬在物体外侧，无有效抬升 |
 | camera |  `miss_no_contact` | 手未对准小物体 |
 | console | `miss_no_contact` | 手与物体偏离 |
+
+- 失败主要集中在接触前阶段：多数失败视频中手的到达姿态或相对位置有偏差，导致没有形成有效接触与包覆，物体停留在桌面附近
+- 少数情况下短暂触发成功信号，但接触过程不稳定，物体被带偏或弹出，未能保持稳定抓取、抬升。
 
 ## 3. 数据集与模态使用
 
@@ -166,5 +169,3 @@ pip install -e .
 | force / tactile | 4.11F2R 与 4.6B 基本持平，力觉本身带来的收益未知 | 测试更强但受控的 tactile fusion |
 | point cloud | 主线未使用 | 搭建 DP3 / pointcloud 分支并比较 |
 | multi-expert RL models | 尚未来得及尝试 | distill multi-expert behavior into a unified Transformer without task id |
-
-
